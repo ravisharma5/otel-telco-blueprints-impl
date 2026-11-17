@@ -206,7 +206,6 @@ def run_playbook(tokens, tmp_path):
                 extravars=extravars,
                 envvars=env,
                 quiet=True,
-                runner_mode="subprocess",
             )
             artifacts = {}
             for ev in r.events:
