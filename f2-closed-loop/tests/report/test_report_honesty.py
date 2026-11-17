@@ -16,7 +16,7 @@ PROVENANCE = (
     "scenarios are fictitious."
 )
 BANNED = re.compile(
-    r"validated|unverified|proven|production-ready|\bGA\b|budget met|recommended value", re.IGNORECASE
+    r"validated|unverified|\bproven\b|production-ready|\bGA\b|budget met|recommended value", re.IGNORECASE
 )
 
 

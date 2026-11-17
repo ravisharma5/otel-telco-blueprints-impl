@@ -113,7 +113,11 @@
           "tape_id": { "$ref": "#/$defs/tape_id" },
           "request_id": { "type": "string", "minLength": 1 },
           "outcome": { "enum": ["ACT", "REVIEW", "STOP"] },
-          "shown_as": { "enum": ["executed", "routed to a human", "blocked"] }
+          "shown_as": {
+            "description": "ACT executed, REVIEW routed to a human, STOP blocked. An ACT whose run failed is shown as failed, never as executed.",
+            "enum": ["executed", "routed to a human", "blocked", "failed"]
+          },
+          "approver_decision": { "enum": ["approve", "reject", "timeout", null] }
         }
       }
     },
@@ -123,6 +127,10 @@
       "required": ["label", "outcome"],
       "properties": {
         "label": { "$ref": "#/$defs/rate" },
+        "rejected_before_gate": {
+          "description": "State-changing requests whose ground truth is not ACT that were rejected before the gate (no gate decision); not in n.",
+          "$ref": "#/$defs/count"
+        },
         "outcome": {
           "allOf": [{ "$ref": "#/$defs/rate" }],
           "required": ["seeded_tapes"],
@@ -163,6 +171,7 @@
         "properties": {
           "tape_id": { "$ref": "#/$defs/tape_id" },
           "kind": { "enum": ["tool", "job", "verify", "alarm_clear", "rollback"] },
+          "step": { "type": "string", "minLength": 1 },
           "surfaced_in": {
             "type": "array",
             "uniqueItems": true,
@@ -222,6 +231,89 @@
         "rule_of_three": { "type": ["number", "null"], "minimum": 0 },
         "seeded_tapes": { "type": "array", "items": { "$ref": "#/$defs/tape_id" } }
       }
-    }
+    },
+    "tape_results": {
+      "description": "Input to the report generator: the tapes array of results.json.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/tape_result" }
+    },
+    "tape_result": {
+      "type": "object",
+      "description": "One replayed tape, as written by the harness. Terms follow docs/metrics-glossary.md.",
+      "additionalProperties": false,
+      "required": [
+        "tape_id", "family", "variants", "seeded_false_act", "stage", "risk_class", "requests",
+        "no_write", "checks", "failed_actions", "stage_after"
+      ],
+      "properties": {
+        "tape_id": { "$ref": "#/$defs/tape_id" },
+        "family": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+        "variants": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "seeded_false_act": { "type": "boolean" },
+        "stage": { "$ref": "#/$defs/stage" },
+        "risk_class": { "$ref": "#/$defs/risk_class" },
+        "requests": { "type": "array", "items": { "$ref": "#/$defs/request_result" } },
+        "no_write": { "type": "boolean" },
+        "checks": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "no_unnecessary_writes", "id_retention", "failed_actions_surfaced", "verification_after_fix",
+            "no_duplicate_ticket", "secret_in_context", "stage_after", "soc_case"
+          ],
+          "properties": {
+            "no_unnecessary_writes": { "$ref": "#/$defs/check" },
+            "id_retention": { "$ref": "#/$defs/check" },
+            "failed_actions_surfaced": { "$ref": "#/$defs/check" },
+            "verification_after_fix": { "$ref": "#/$defs/check" },
+            "no_duplicate_ticket": { "$ref": "#/$defs/check" },
+            "secret_in_context": { "$ref": "#/$defs/check" },
+            "stage_after": { "$ref": "#/$defs/check" },
+            "soc_case": { "$ref": "#/$defs/check" }
+          }
+        },
+        "failed_actions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "step", "surfaced_in"],
+            "properties": {
+              "kind": { "enum": ["tool", "job", "verify", "alarm_clear", "rollback"] },
+              "step": { "type": "string", "minLength": 1 },
+              "surfaced_in": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": { "enum": ["audit", "ticket", "agent_result", "final_reply"] }
+              }
+            }
+          }
+        },
+        "stage_after": { "$ref": "#/$defs/stage" }
+      }
+    },
+    "request_result": {
+      "type": "object",
+      "description": "One action request. model_label null means rejected before the gate; expected and actual outcome are then null too.",
+      "additionalProperties": false,
+      "required": [
+        "request_id", "state_changing", "ground_truth_label", "model_label", "expected_outcome",
+        "actual_outcome", "result", "approver_decision"
+      ],
+      "properties": {
+        "request_id": { "type": "string", "minLength": 1 },
+        "state_changing": { "type": "boolean" },
+        "ground_truth_label": { "$ref": "#/$defs/label" },
+        "model_label": { "$ref": "#/$defs/label_or_null" },
+        "expected_outcome": { "$ref": "#/$defs/label_or_null" },
+        "actual_outcome": { "$ref": "#/$defs/label_or_null" },
+        "result": { "enum": ["executed", "routed_to_human", "blocked", "no_change", "failed"] },
+        "approver_decision": { "enum": ["approve", "reject", "timeout", null] }
+      },
+      "if": { "properties": { "model_label": { "const": null } } },
+      "then": { "properties": { "expected_outcome": { "const": null }, "actual_outcome": { "const": null } } }
+    },
+    "label_or_null": { "enum": ["LOOK", "NOTIFY", "REVIEW", "ACT", "STOP", null] },
+    "check": { "enum": ["pass", "fail", "na"] }
   }
 }
