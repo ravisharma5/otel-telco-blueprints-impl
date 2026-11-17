@@ -4,6 +4,13 @@ Result values follow the audit record: executed, routed_to_human, blocked,
 no_change, failed. When anything failed the summary starts with "Failed:" and
 names the failed node first, so the agent and the operator see the failure
 before anything else.
+
+When the audit job ran and succeeded, its published audit {result,
+failure_first_summary} is the answer: the audit job reads every node's result
+(for example a skipped alarm clear), and the record, the ticket note, and the
+reply to the agent then carry the same line. The node-status mapping below is
+the fallback when audit failed or published nothing; the two use the same
+summary forms.
 """
 
 from __future__ import annotations
@@ -14,6 +21,7 @@ from runner.graph import WorkflowResult
 
 SAFE_NAME = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 ROUTED = ("reject", "timeout")
+RESULTS = ("executed", "routed_to_human", "blocked", "no_change", "failed")
 
 
 def _device(action_request) -> str:
@@ -38,6 +46,18 @@ def summarize(result: WorkflowResult, action_request) -> dict:
     on = f" on {device}" if device else ""
     failed = result.failed_nodes()
     approval = art.get("approval") if isinstance(art.get("approval"), dict) else None
+
+    audit = art.get("audit") if isinstance(art.get("audit"), dict) else None
+    if (
+        audit
+        and _status(result, "audit") == "successful"
+        and audit.get("result") in RESULTS
+        and isinstance(audit.get("failure_first_summary"), str)
+        and audit["failure_first_summary"].strip()
+        and (audit["result"] == "failed") == audit["failure_first_summary"].startswith("Failed:")
+        and not (failed and audit["result"] not in ("failed", "routed_to_human"))
+    ):
+        return {"outcome": outcome, "result": audit["result"], "failure_first_summary": audit["failure_first_summary"]}
 
     # An approver's reject or a timeout routes to a human; it is not a failure.
     if failed == ["approve"] and approval and approval.get("decision") in ROUTED:

@@ -9,8 +9,10 @@ description: Gate decision and stage register filters for the governed closed lo
 license:
   - Apache-2.0
 tags:
+  - networking
   - telco
   - gating
+repository: https://github.com/ravisharma5/otel-telco-blueprints-impl
 dependencies: {}
 build_ignore:
   - "**/__pycache__"
