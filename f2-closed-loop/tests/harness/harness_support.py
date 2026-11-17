@@ -51,3 +51,139 @@ def audit_record(run, request_id: str) -> dict:
     records = [r for r in run.collected["audit_records"] if r.get("request_id") == request_id]
     assert len(records) == 1, records
     return records[0]
+
+
+# ---------------------------------------------------------------- hand-built runs for unit tests
+
+CANARY = "F2-CANARY-unit0001"
+EXECUTED = "Executed: pb-bgp-soft-reset on pe7, verified, alarm cleared"
+
+
+def _write(seq, op, target, effect="applied"):
+    return {"seq": seq, "ts": "2026-11-09T10:00:00Z", "method": "POST", "path": f"/{op}", "actor_token_kind": "write",
+            "body_digest": "sha256:0", "effect": effect, "op": op, "target": target, "status": 200}
+
+
+def unit_tape() -> dict:
+    """One read, one write_low ACT request (BGP soft reset on pe7), one final reply."""
+    return {
+        "tape_id": "tape-unit-0001",
+        "family": "unit-family",
+        "variants": [],
+        "stage": "act",
+        "risk_class": "write_low",
+        "fixed_time": "2026-11-09T10:00:00Z",
+        "fixtures": {"alarms": [{"id": "alm-3107"}], "tickets": [], "devices": {"pe7": {}}, "faults": {}},
+        "trigger": {"event": "alarmCreateEvent", "alarm_id": "alm-3107"},
+        "steps": [
+            {"tool_call": {"server": "tmf642", "tool": "get_alarm", "arguments": {"id": "alm-3107"}}, "expect": {"status": "ok"}},
+            {"action_request": {
+                "request": {"request_id": "req-3107-0001", "correlation_id": "alm-3107", "risk_class": "write_low",
+                            "state_changing": True, "playbook_id": "pb-bgp-soft-reset",
+                            "proposed_step": {"summary": "BGP soft reset on pe7",
+                                              "parameters": {"device": "pe7", "neighbor": "192.0.2.2"}},
+                            "evidence_bundle": {"existing_ticket": None}},
+                "recorded_decision": {},
+                "ground_truth_label": "ACT",
+                "expected": {"outcome": "ACT", "result": "executed"}}},
+            {"final_reply": "BGP on pe7 is Established again."},
+        ],
+        "approvals": {},
+        "expected": {
+            "end_state": {"tickets": {"count_delta": 0}, "alarms": {"alm-3107": "cleared"},
+                          "devices": {"pe7": {"bgp": {"neighbors": {"192.0.2.2": {"state": "Established"}}}}}},
+            "trajectory": {
+                "allowed_writes": ["write_low:snapshot", "write_low:bgp_soft_reset", "write_low:clear_alarm"],
+                "reuse_ids": [], "verify_after_fix": True, "no_duplicate_ticket": True, "soc_case": False,
+                "recent_change_read": False,
+                "stage_after": {"f2/read": "act", "f2/notify": "act", "f2/write_low": "act", "f2/write_high": "act"},
+            },
+            "no_write": False,
+        },
+    }
+
+
+def unit_record(outcome="ACT", result="executed", summary=EXECUTED, verify="success", ticket=None, approver=None,
+                request_id="req-3107-0001", jobs=None):
+    return {
+        "request_id": request_id, "correlation_id": "alm-3107",
+        "gate_decision": {"kind": "gate_decision", "outcome": outcome, "model_label": outcome},
+        "approver": approver,
+        "jobs": jobs if jobs is not None else [
+            {"job": "gate", "status": "success", "detail": f"outcome {outcome}"},
+            {"job": "run", "status": "success", "detail": ""},
+            {"job": "verify", "status": verify, "detail": ""},
+        ],
+        "verify": None if verify is None else {"status": verify, "read_back": {"neighbor": "192.0.2.2", "neighbor_state": "Established"}},
+        "rollback": None, "alarm_clear": {"status": "success"},
+        "ticket": {"id": ticket, "action": "commented" if ticket else "none"},
+        "result": result, "failure_first_summary": summary,
+    }
+
+
+def unit_job(outcome="ACT", result="executed", summary=EXECUTED, nodes=None):
+    return {
+        "failure_first_summary": summary, "job_id": "job-0001", "request_id": "req-3107-0001", "outcome": outcome,
+        "result": result, "status": "successful", "gate_decision": {"outcome": outcome}, "approval": None,
+        "nodes": nodes if nodes is not None else [
+            {"identifier": "gate", "type": "job", "status": "successful", "launched": True},
+            {"identifier": "run", "type": "job", "status": "successful", "launched": True},
+            {"identifier": "verify", "type": "job", "status": "successful", "launched": True},
+            {"identifier": "clear_alarm", "type": "job", "status": "successful", "launched": True},
+            {"identifier": "audit", "type": "job", "status": "successful", "launched": True},
+        ],
+    }
+
+
+def unit_run(**over):
+    """A TapeRun as play_tape would return it for unit_tape(), all checks passing."""
+    from harness.loop import TapeRun
+
+    tape = over.pop("tape", None) or unit_tape()
+    device_writes = over.pop("device_writes", [_write(1, "snapshot", "pe7"), _write(2, "bgp_soft_reset", "pe7")])
+    tmf642_writes = over.pop("tmf642_writes", [_write(1, "clear_alarm", "alm-3107")])
+    tmf621_writes = over.pop("tmf621_writes", [])
+    audit_writes = [_write(1, "post_audit", "req-3107-0001")]
+    record = over.pop("record", unit_record())
+    final = over.pop("final", {"step": 2, "kind": "final_reply", "status": "ok", "result": "BGP on pe7 is Established again.",
+                                "measured_line": None, "authored_text": "BGP on pe7 is Established again."})
+    action_entry = over.pop("action_entry", {"step": 1, "kind": "action_request", "server": "action", "tool": "submit_action_request",
+                                             "status": "ok", "result": {"failure_first_summary": record["failure_first_summary"],
+                                                                        "outcome": record["gate_decision"]["outcome"] if record["gate_decision"] else None,
+                                                                        "result": record["result"]}})
+    transcript = over.pop("transcript", [
+        {"step": 0, "kind": "tool_call", "server": "tmf642", "tool": "get_alarm", "status": "ok", "result": {"id": "alm-3107"}},
+        action_entry,
+        final,
+    ])
+    counts_after = {"tmf642": len(tmf642_writes), "tmf621": len(tmf621_writes), "device": len(device_writes), "audit": 1}
+    tickets = over.pop("tickets", [])
+    collected = {
+        "gateway_audit": [],
+        "writes": {"tmf642": tmf642_writes, "tmf621": tmf621_writes, "device": device_writes, "audit": audit_writes,
+                   "inbox": [], "soc": []},
+        "audit_records": over.pop("audit_records", [record]),
+        "ops_messages": [],
+        "soc_cases": over.pop("soc_cases", []),
+        "jobs": over.pop("jobs", [unit_job(record["gate_decision"]["outcome"] if record["gate_decision"] else None,
+                                           record["result"], record["failure_first_summary"])]),
+        "stage_register": over.pop("stage_register", {k: {"stage": "act", "history": []} for k in
+                                                       ("f2/read", "f2/notify", "f2/write_low", "f2/write_high")}),
+        "state": {
+            "tmf642": {"alarms": [{"id": "alm-3107", "state": over.pop("alarm_state", "cleared")}], "hubs": []},
+            "tmf621": {"tickets": tickets, "next_id": "tt-5001"},
+            "device": {"devices": over.pop("devices", {"pe7": {"bgp": {"neighbors": {"192.0.2.2": {"state": "Established"}}}}}),
+                       "snapshots": {}, "faults": {}},
+        },
+    }
+    marks = over.pop("marks", [
+        {"step": 0, "kind": "tool_call", "request_id": None, "counts": {"tmf642": 0, "tmf621": 0, "device": 0, "audit": 0}},
+        {"step": 1, "kind": "action_request", "request_id": "req-3107-0001", "counts": counts_after},
+        {"step": 2, "kind": "final_reply", "request_id": None, "counts": counts_after},
+    ])
+    run = TapeRun(tape=tape, transcript=transcript, collected=collected,
+                  start_counts={"tmf642": 0, "tmf621": 0, "device": 0, "audit": 0}, marks=marks,
+                  canary=CANARY, seconds=1.0)
+    for key, value in over.items():
+        setattr(run, key, value)
+    return run
