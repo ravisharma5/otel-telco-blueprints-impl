@@ -115,16 +115,21 @@ class Transcript:
         """Entries with status error, denied, withheld, or failed, or a runner result starting Failed:."""
         return [e for e in self.entries if _is_failure(e)]
 
-    def failure_line(self) -> Optional[str]:
-        """The measured first line of the final reply, or None when nothing failed."""
-        failures = self.observed_failures()
-        if not failures:
-            return None
-        return "Failed: " + "; ".join(describe_failure(e) for e in failures)
+    def failure_line(self, driver_failures: Optional[List[str]] = None) -> Optional[str]:
+        """The measured first line of the final reply, or None when nothing failed.
 
-    def final_reply(self, authored_text: str) -> TranscriptEntry:
+        driver_failures are failures the driver itself observed outside any
+        tool call (for example a model endpoint that did not answer).
+        """
+        clauses = [describe_failure(e) for e in self.observed_failures()]
+        clauses += [_short(text) for text in (driver_failures or [])]
+        if not clauses:
+            return None
+        return "Failed: " + "; ".join(clauses)
+
+    def final_reply(self, authored_text: str, driver_failures: Optional[List[str]] = None) -> TranscriptEntry:
         """Record the final reply: the measured failure line (if any), then the authored text."""
-        line = self.failure_line()
+        line = self.failure_line(driver_failures)
         text = authored_text if line is None else (f"{line}\n{authored_text}" if authored_text else line)
         return self.append(
             TranscriptEntry(

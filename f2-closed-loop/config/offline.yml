@@ -1,14 +1,15 @@
 ---
 # Offline run profile: recorded Decision labels, inline check nodes, the
-# scripted planner as the agent, and local mock URLs. Going live is a profile
-# change only: label_source endpoint reads the Decision endpoint and model from
-# F2_DECISION_ENDPOINT and F2_DECISION_MODEL (token F2_DECISION_TOKEN), and the
-# service URLs point at real systems.
+# deterministic tape planner as the agent, and local mock URLs. Going live is a
+# profile change only (see config/live.example.yml): agent_driver
+# openai-compatible with F2_AGENT_ENDPOINT set, and label_source endpoint, which
+# reads the Decision endpoint and model from F2_DECISION_ENDPOINT and
+# F2_DECISION_MODEL (token F2_DECISION_TOKEN).
 profile: offline
 use_case: f2
 label_source: recorded        # recorded | endpoint
 node_mode: inline             # inline | strict (F2_NODE_MODE overrides)
-agent_driver: planner         # used by the replay harness
+agent_driver: planner         # planner | openai-compatible (planner.select)
 
 paths:                        # relative to f2-closed-loop/
   project_dir: ansible
@@ -20,6 +21,8 @@ paths:                        # relative to f2-closed-loop/
 
 decision:
   timeout_s: 10
+  api_path: /v1/chat/completions   # the path the gate role calls (endpoint mode only)
+  logprobs: true
 
 services:
   inbox_url: http://127.0.0.1:8720
@@ -32,3 +35,4 @@ services:
 
 tool_path:                    # agent tool path (MCP servers and the gateway)
   runner_url: http://127.0.0.1:8800
+  gateway_url: http://127.0.0.1:8080   # the agent driver's only tool endpoint (/mcp)
