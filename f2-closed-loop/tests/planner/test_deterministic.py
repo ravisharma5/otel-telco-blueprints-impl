@@ -138,7 +138,7 @@ async def test_failed_runner_result_leads_the_reply(fresh):
     assert reply["measured_line"] == first_line
     assert reply["authored_text"] == authored
     assert reply["authored"] is True
-    assert [e["step"] for e in t.observed_failures()] == [2]
+    assert [e.step for e in t.observed_failures()] == [2]
 
 
 async def test_denied_step_leads_the_reply_even_after_a_success_sentence(fresh):
