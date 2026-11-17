@@ -1,0 +1,16 @@
+---
+namespace: telco_blueprints
+name: f2_gate
+version: 0.1.0
+readme: README.md
+authors:
+  - OTel telco blueprints contributors
+description: Gate decision and stage register filters for the governed closed loop.
+license:
+  - Apache-2.0
+tags:
+  - telco
+  - gating
+dependencies: {}
+build_ignore:
+  - "**/__pycache__"

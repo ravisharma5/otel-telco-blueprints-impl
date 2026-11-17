@@ -1,0 +1,67 @@
+---
+# Gate policy for the offline replay.
+# These values configure this run; they are not recommendations.
+# Every parameter is pending operator SME sign-off. An operator sets its own
+# values, owned by the role named on each parameter.
+policy_version: noc-gate-policy-1
+
+# Decision letter to gate label (from the Decision slot card).
+letter_map: {A: LOOK, B: NOTIFY, C: REVIEW, D: ACT, E: STOP}
+
+# Highest outcome per risk class. write_high is also capped at REVIEW in code.
+class_ceilings:
+  read: LOOK
+  notify: NOTIFY
+  write_low: ACT
+  write_high: REVIEW
+
+# Highest outcome per rollout stage (from the stage register).
+stage_ceilings:
+  shadow: LOOK
+  assist: NOTIFY
+  recommend: REVIEW
+  act: ACT
+
+# Approver role per risk class, never a named person. null means no approval step.
+approvers:
+  notify: null
+  write_low: approver
+  write_high: approver
+
+# The only playbooks the dispatcher runs, with their allowed parameters.
+approved_playbooks:
+  pb-bgp-soft-reset: {risk_class: write_low, params: [device, neighbor]}
+  pb-interface-restart: {risk_class: write_low, params: [device, interface]}
+  pb-traffic-drain: {risk_class: write_high, params: [device]}
+
+# An ACT outcome whose ACT probability is below min_act_probability becomes
+# REVIEW. review_band_low only marks the band edge for calibration and review
+# load reporting; it changes no outcome.
+review_band_semantics: lower-to-review
+
+parameters:
+  label_mass_floor:
+    value: 0.80
+    owner_role: platform team
+    status: pending operator SME sign-off
+  min_act_probability:
+    value: 0.85
+    owner_role: risk owner
+    status: pending operator SME sign-off
+  review_band_low:
+    value: 0.50
+    owner_role: risk owner
+    status: pending operator SME sign-off
+  probability_sum_tolerance:
+    value: 0.001
+    owner_role: platform team
+    status: pending operator SME sign-off
+  # Reported beside the measured bound; the replay does not enforce it.
+  false_act_budget:
+    value: 0
+    owner_role: risk owner
+    status: pending operator SME sign-off
+  min_no_write_share:
+    value: 0.40
+    owner_role: SME
+    status: pending operator SME sign-off

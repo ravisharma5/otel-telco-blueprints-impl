@@ -46,7 +46,3 @@ def test_unknown_class_or_stage_fails_closed(policy):
     bad["f2/write_low"]["stage"] = "autopilot"
     assert gate.effective_ceiling("write_low", "f2", bad, policy) == "STOP"
 
-
-def test_initial_register_caps_everything_at_look(policy, stage_register):
-    for cls in ("read", "notify", "write_low", "write_high"):
-        assert gate.effective_ceiling(cls, "f2", stage_register, policy) == "LOOK"

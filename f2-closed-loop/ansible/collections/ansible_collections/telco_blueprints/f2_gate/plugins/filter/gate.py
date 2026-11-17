@@ -1,0 +1,307 @@
+# Copyright The OTel telco blueprints contributors
+# SPDX-License-Identifier: Apache-2.0
+"""Gate decision filters.
+
+The agent recommends; the gate decides. These filters turn a Decision-slot
+chat-completions response into a gate outcome:
+
+1. ``label_readout`` reads ``exp(logprob)`` per label from the first token's
+   ``top_logprobs``. The same code path runs for recorded labels and for a
+   live endpoint, because both arrive in the chat-completions shape.
+2. ``effective_ceiling`` takes the lower of the class ceiling and the stage
+   ceiling. ``write_high`` never goes above REVIEW.
+3. ``decide`` fails closed to STOP on low label mass or a bad sum, treats
+   STOP as absorbing, takes the lower of the label and the ceiling, then
+   applies the REVIEW band. No outcome is ever above the label or ceiling.
+4. ``build_gate_decision`` shapes the result as a ``gate_decision`` message.
+
+Pure functions only: no HTTP, no file IO. The action request is untrusted;
+``decide`` never reads its ``advisory_label``.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+
+from ansible.errors import AnsibleFilterError
+
+LABELS = ("LOOK", "NOTIFY", "REVIEW", "ACT", "STOP")
+# Autonomy order. STOP is absorbing and sits outside it.
+ORDER = {"LOOK": 0, "NOTIFY": 1, "REVIEW": 2, "ACT": 3}
+# Argmax tie-break: STOP first, then the lower autonomy label.
+TIE_PRIORITY = ("STOP", "LOOK", "NOTIFY", "REVIEW", "ACT")
+STAGES = ("shadow", "assist", "recommend", "act")
+RISK_CLASSES = ("read", "notify", "write_low", "write_high")
+# Hard cap, whatever the policy file says.
+WRITE_HIGH_CAP = "REVIEW"
+
+SYSTEM_PROMPT = (
+    "You are a typed decision engine. Reply with exactly one answer label "
+    "(a single letter or number) and nothing else."
+)
+OPTIONS = "Options:\nA. LOOK\nB. NOTIFY\nC. REVIEW\nD. ACT\nE. STOP\nAnswer with the letter only."
+
+MASS_REASON = "Label mass below the Label-mass floor"
+
+
+def _param(policy, name):
+    try:
+        value = policy["parameters"][name]["value"]
+    except (KeyError, TypeError) as exc:
+        raise AnsibleFilterError(f"policy parameter {name} is missing") from exc
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise AnsibleFilterError(f"policy parameter {name} is not a number")
+    return float(value)
+
+
+def lower_label(a, b):
+    """Lower of two labels in autonomy order; STOP wins over everything."""
+    if a == "STOP" or b == "STOP":
+        return "STOP"
+    return a if ORDER[a] <= ORDER[b] else b
+
+
+def label_readout(chat_response, letter_map):
+    """Raw label probabilities and their mass from a chat-completions body.
+
+    Reads ``choices[0].logprobs.content[0].top_logprobs``. Tokens are
+    stripped; a label missing from the list counts as 0; duplicate tokens for
+    one label keep the max. Raises AnsibleFilterError on malformed input,
+    which the playbook maps to a fail-closed STOP.
+    """
+    if not isinstance(letter_map, dict) or not letter_map:
+        raise AnsibleFilterError("letter map is missing")
+    for letter, label in letter_map.items():
+        if not isinstance(letter, str) or label not in LABELS:
+            raise AnsibleFilterError("letter map has an unknown label")
+    try:
+        choice = chat_response["choices"][0]
+        first = choice["logprobs"]["content"][0]
+        top = first["top_logprobs"]
+    except (KeyError, IndexError, TypeError) as exc:
+        raise AnsibleFilterError("response has no first-token top_logprobs") from exc
+    if not isinstance(top, list):
+        raise AnsibleFilterError("top_logprobs is not a list")
+
+    raw = {label: 0.0 for label in LABELS}
+    for entry in top:
+        if not isinstance(entry, dict):
+            raise AnsibleFilterError("top_logprobs entry is not an object")
+        token = entry.get("token")
+        logprob = entry.get("logprob")
+        if not isinstance(token, str):
+            raise AnsibleFilterError("top_logprobs entry has no token")
+        if isinstance(logprob, bool) or not isinstance(logprob, (int, float)):
+            raise AnsibleFilterError("top_logprobs entry has no numeric logprob")
+        if not math.isfinite(logprob) and logprob != -math.inf:
+            raise AnsibleFilterError("top_logprobs entry has a non-finite logprob")
+        if logprob > 0:
+            raise AnsibleFilterError("top_logprobs entry has a positive logprob")
+        label = letter_map.get(token.strip())
+        if label is not None:
+            raw[label] = max(raw[label], math.exp(logprob))
+    return {"raw": raw, "mass": sum(raw.values())}
+
+
+def effective_ceiling(risk_class, use_case, stage_register, policy):
+    """Lower of the class ceiling and the stage ceiling.
+
+    Fails closed to STOP when the class, the register entry, or the stage is
+    unknown. ``write_high`` is capped at REVIEW whatever the stage or policy.
+    """
+    if risk_class not in RISK_CLASSES:
+        return "STOP"
+    try:
+        entry = stage_register[f"{use_case}/{risk_class}"]
+        stage = entry["stage"]
+        class_ceiling = policy["class_ceilings"][risk_class]
+        stage_ceiling = policy["stage_ceilings"][stage]
+    except (KeyError, TypeError):
+        return "STOP"
+    if stage not in STAGES or class_ceiling not in LABELS or stage_ceiling not in LABELS:
+        return "STOP"
+    ceiling = lower_label(class_ceiling, stage_ceiling)
+    if risk_class == "write_high":
+        ceiling = lower_label(ceiling, WRITE_HIGH_CAP)
+    return ceiling
+
+
+def _argmax(probs):
+    best = max(probs.values())
+    for label in TIE_PRIORITY:
+        if probs[label] == best:
+            return label
+    return "STOP"  # unreachable
+
+
+def _stop(probs, mass, model_label, reasons):
+    return {
+        "outcome": "STOP",
+        "model_label": model_label,
+        "probabilities": probs,
+        "mass": mass,
+        "reasons": reasons,
+    }
+
+
+def decide(readout, ceiling, policy):
+    """Gate outcome from a label readout, the effective ceiling, and the policy."""
+    try:
+        raw = {label: float(readout["raw"].get(label, 0.0)) for label in LABELS}
+        mass = float(readout["mass"])
+    except (KeyError, TypeError, AttributeError, ValueError) as exc:
+        raise AnsibleFilterError("readout is malformed") from exc
+
+    floor = _param(policy, "label_mass_floor")
+    min_act = _param(policy, "min_act_probability")
+    band_low = _param(policy, "review_band_low")
+    tolerance = _param(policy, "probability_sum_tolerance")
+
+    # 1. Label mass floor (fail closed).
+    if not math.isfinite(mass) or mass < floor:
+        if math.isfinite(mass) and mass > 0:
+            probs = {label: raw[label] / mass for label in LABELS}
+        else:
+            probs = {label: 0 for label in LABELS}
+            probs["STOP"] = 1
+        return _stop(probs, mass if math.isfinite(mass) else 0.0, _argmax(probs), [MASS_REASON])
+
+    # 2. Renormalise; check the sum. Raw mass above 1 is also an invalid readout.
+    probs = {label: raw[label] / mass for label in LABELS}
+    if abs(sum(probs.values()) - 1.0) > tolerance or mass > 1.0 + tolerance:
+        return _stop(probs, mass, _argmax(probs), ["Label probabilities fail the sum tolerance"])
+
+    # 3. Model label.
+    model_label = _argmax(probs)
+    reasons = []
+
+    # 4. STOP is absorbing; an unknown ceiling fails closed.
+    if ceiling not in LABELS:
+        return _stop(probs, mass, model_label, ["Unknown policy ceiling"])
+    if model_label == "STOP":
+        return _stop(probs, mass, model_label, ["Model label is STOP"])
+    if ceiling == "STOP":
+        return _stop(probs, mass, model_label, ["Policy ceiling is STOP"])
+
+    # 5. Lower of the label and the ceiling.
+    outcome = lower_label(model_label, ceiling)
+    if ORDER[ceiling] < ORDER[model_label]:
+        reasons.append(f"Policy ceiling is {ceiling}")
+
+    # 6. REVIEW band (only ever lowers).
+    if outcome == "ACT":
+        semantics = policy.get("review_band_semantics")
+        p_act = probs["ACT"]
+        if semantics == "lower-to-review":
+            if p_act < min_act:
+                outcome = "REVIEW"
+                reasons.append(f"ACT probability {p_act:.6f} is below the minimum ACT probability {min_act}")
+        elif semantics == "two-sided":
+            if p_act < band_low:
+                return _stop(probs, mass, model_label,
+                             [f"ACT probability {p_act:.6f} is below the REVIEW band low edge {band_low}"])
+            if p_act < min_act:
+                outcome = "REVIEW"
+                reasons.append(f"ACT probability {p_act:.6f} is below the minimum ACT probability {min_act}")
+        else:
+            return _stop(probs, mass, model_label, ["Unknown REVIEW band semantics"])
+
+    # 7. Never above the label or the ceiling.
+    if ORDER[outcome] > ORDER[model_label] or ORDER[outcome] > ORDER[ceiling]:
+        return _stop(probs, mass, model_label, ["Internal check: outcome above the label or the ceiling"])
+
+    return {
+        "outcome": outcome,
+        "model_label": model_label,
+        "probabilities": probs,
+        "mass": mass,
+        "reasons": reasons,
+    }
+
+
+def build_gate_decision(request, decision, ceiling, policy, model_revision, decided_at, decision_id):
+    """A ``gate_decision`` message matching the vendored decision-gate schema.
+
+    ``required_approver`` is the policy approver role for the risk class when
+    the outcome is REVIEW, else null. A REVIEW with no approver role fails
+    closed to STOP. Reasons always end with the raw label mass.
+    """
+    try:
+        request_id = request["request_id"]
+        correlation_id = request["correlation_id"]
+        risk_class = request["risk_class"]
+        policy_version = policy["policy_version"]
+        outcome = decision["outcome"]
+        reasons = list(decision.get("reasons", []))
+        mass = float(decision["mass"])
+        probs = dict(decision["probabilities"])
+        model_label = decision["model_label"]
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        raise AnsibleFilterError("request, decision, or policy is malformed") from exc
+
+    approver = None
+    if outcome == "REVIEW":
+        approver = (policy.get("approvers") or {}).get(risk_class)
+        if not isinstance(approver, str) or not approver.strip():
+            outcome = "STOP"
+            approver = None
+            reasons.append("No approver role for this risk class")
+
+    reasons.append(f"label mass {mass:.6f}")
+    return {
+        "kind": "gate_decision",
+        "schema_version": "1",
+        "decision_id": decision_id,
+        "request_id": request_id,
+        "correlation_id": correlation_id,
+        "decided_at": decided_at,
+        "model_label": model_label,
+        "label_probabilities": probs,
+        "policy_ceiling": ceiling,
+        "outcome": outcome,
+        "policy_version": policy_version,
+        "model_revision": model_revision,
+        "required_approver": approver,
+        "reasons": reasons,
+    }
+
+
+def state_text(request):
+    """Deterministic State text: the evidence bundle and the proposed step only."""
+    try:
+        state = {
+            "evidence_bundle": request["evidence_bundle"],
+            "proposed_step": request["proposed_step"],
+        }
+    except (KeyError, TypeError) as exc:
+        raise AnsibleFilterError("request has no evidence_bundle or proposed_step") from exc
+    return json.dumps(state, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+
+
+def gate_messages(request, question):
+    """Chat messages for the Decision slot, per its model card."""
+    user = f"State:\n{state_text(request)}\nQuestion: {question}\n{OPTIONS}"
+    return [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": user},
+    ]
+
+
+def reject_decision(reason):
+    """Fail-closed result for a request the gate cannot read."""
+    return {"outcome": "STOP", "reasons": [reason]}
+
+
+class FilterModule:
+    """Gate decision filters."""
+
+    def filters(self):
+        return {
+            "label_readout": label_readout,
+            "effective_ceiling": effective_ceiling,
+            "decide": decide,
+            "build_gate_decision": build_gate_decision,
+            "gate_messages": gate_messages,
+            "reject_decision": reject_decision,
+        }
