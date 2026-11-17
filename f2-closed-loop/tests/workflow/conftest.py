@@ -221,3 +221,37 @@ def run_playbook(tokens, tmp_path):
             shutil.rmtree(pdd, ignore_errors=True)
 
     return _run
+
+
+# ---------------------------------------------------------------- mock stack
+
+
+@pytest.fixture(scope="module")
+def mock_servers():
+    """The real alarm, ticket, device, inbox, and audit mocks on free ports (one set per module)."""
+    from mocks import audit as audit_mod
+    from mocks import device as device_mod
+    from mocks import inbox as inbox_mod
+    from mocks import tmf621 as tmf621_mod
+    from mocks import tmf642 as tmf642_mod
+
+    apps = {
+        "tmf642": tmf642_mod.create_app(),
+        "tmf621": tmf621_mod.create_app(),
+        "device": device_mod.create_app(),
+        "inbox": inbox_mod.create_app(),
+        "audit": audit_mod.create_app(),
+    }
+    with contextlib.ExitStack() as stack:
+        urls = {name: stack.enter_context(serve_app(app)) for name, app in apps.items()}
+        yield urls
+
+
+@pytest.fixture
+def stack(tokens, mock_servers):
+    """A reset mock stack with the fixed clock, using this test's tokens."""
+    from jobs_support import MockStack
+
+    s = MockStack(mock_servers)
+    s.reset()
+    return s
