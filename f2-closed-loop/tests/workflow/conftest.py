@@ -45,6 +45,10 @@ from wf_support import (
     serve_app,
 )
 
+# The fixture project links to the real collections (ansible.utils ships its own
+# tests); never collect anything under fixtures/.
+collect_ignore = ["fixtures"]
+
 # ---------------------------------------------------------------- core version
 
 

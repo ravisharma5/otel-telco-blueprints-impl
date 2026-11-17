@@ -1,0 +1,25 @@
+---
+# Test stand-in for the notify job. It publishes what it saw and what it did, and
+# fails only when a test asks it to (standin_fail or standin_fail_requests).
+- name: Stand-in notify job
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Publish what this node saw and did
+      ansible.builtin.set_stats:
+        data: >-
+          {{ {'ran_notify': true,
+              'last_node': 'notify',
+              'seen_by_notify': {'gate_outcome': gate_outcome | default(none),
+                             'decision_id': (gate_decision | default({}, true)).decision_id | default(none),
+                             'last_node': last_node | default(none),
+                             'approval': approval | default(none)}} }}
+        per_host: false
+
+    - name: Fail when the test asks for it
+      ansible.builtin.fail:
+        msg: stand-in notify failed on request
+      when: >-
+        ('notify' in (standin_fail | default([])))
+        or (((action_request | default({}, true)).request_id | default('')) in ((standin_fail_requests | default({})).get('notify', [])))

@@ -1,0 +1,191 @@
+"""Runner HTTP API: trigger, idempotency, jobs, false-ACT confirmation, admin reset."""
+
+from __future__ import annotations
+
+import copy
+import dataclasses
+import json
+import urllib.request
+
+import pytest
+from starlette.testclient import TestClient
+
+from wf_support import F2_ROOT, FIXTURE_PROJECT, SAMPLE_REQUEST, serve_app
+
+APPROVE = {"decided_by_role": "approver", "decision": "approve", "decided_at": "2026-11-09T10:20:00Z"}
+
+
+def _req(rid: str, **changes) -> dict:
+    req = copy.deepcopy(SAMPLE_REQUEST)
+    req["request_id"] = rid
+    req.update(changes)
+    return req
+
+
+@pytest.fixture
+def audit_store(tokens):
+    from mocks import audit as audit_mod
+
+    with serve_app(audit_mod.create_app()) as url:
+        yield url
+
+
+def _audit_records(url: str, admin: str) -> list:
+    req = urllib.request.Request(url + "/audit", headers={"Authorization": f"Bearer {admin}"})
+    with urllib.request.urlopen(req, timeout=5) as resp:
+        body = json.loads(resp.read())
+    records = body.get("records", body) if isinstance(body, dict) else body
+    return [json.loads(r) if isinstance(r, str) else r for r in records]
+
+
+@pytest.fixture
+def client(tokens, inbox, audit_store, tmp_path):
+    from runner.app import create_app
+    from runner.profile import load_profile
+
+    prof = load_profile(F2_ROOT / "config" / "offline.yml")
+    prof = dataclasses.replace(
+        prof,
+        services={**prof.services, "inbox_url": inbox.url, "audit_url": audit_store},
+        extra_vars={"standin_fail_requests": {"verify": ["req-3107-2002"]}},
+        tape_set_version="tapes-test-0001",
+    )
+    app = create_app(profile=prof, project_dir=FIXTURE_PROJECT, private_root=tmp_path)
+    with TestClient(app) as c:
+        c.tokens = tokens
+        c.audit_url = audit_store
+        yield c
+
+
+def h(client, kind: str) -> dict:
+    name = {"runner": "F2_RUNNER_TOKEN", "read": "F2_READ_TOKEN", "admin": "F2_ADMIN_TOKEN", "write": "F2_WRITE_TOKEN"}[kind]
+    return {"Authorization": f"Bearer {client.tokens[name]}"}
+
+
+def test_healthz(client):
+    assert client.get("/healthz").status_code == 200
+
+
+def test_trigger_auth(client):
+    req = _req("req-3107-2010")
+    assert client.post("/trigger", json=req).status_code == 401
+    assert client.post("/trigger", json=req, headers=h(client, "read")).status_code == 403
+    assert client.post("/trigger", json=req, headers=h(client, "admin")).status_code == 403
+    assert client.post("/trigger", json=req, headers={"Authorization": "Bearer wrong"}).status_code == 403
+
+
+def test_trigger_bad_body(client):
+    r = client.post("/trigger", content=b"not json", headers={**h(client, "runner"), "Content-Type": "application/json"})
+    assert r.status_code == 400
+
+
+def test_trigger_invalid_request_is_blocked(client):
+    req = _req("req-3107-2011")
+    req.pop("evidence_bundle")
+    r = client.post("/trigger", json=req, headers=h(client, "runner"))
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["outcome"] == "STOP"
+    assert body["result"] == "blocked"
+    assert body["failure_first_summary"].startswith("Blocked:")
+
+
+def test_trigger_idempotent(client, inbox, label_body):
+    rid = "req-3107-2001"
+    inbox.load(labels={rid: label_body("NOTIFY")})
+    first = client.post("/trigger", json=_req(rid), headers=h(client, "runner"))
+    assert first.status_code == 200, first.text
+    assert first.json()["outcome"] == "NOTIFY"
+    assert first.json()["result"] == "no_change"
+    second = client.post("/trigger", json=_req(rid), headers=h(client, "runner"))
+    assert second.status_code == 409
+    assert second.json()["failure_first_summary"].startswith("Blocked: duplicate request_id")
+    records = _audit_records(client.audit_url, client.tokens["F2_ADMIN_TOKEN"])
+    dup = [r for r in records if r["request_id"] == rid]
+    assert len(dup) == 1
+    assert dup[0]["result"] == "blocked"
+    assert dup[0]["gate_decision"] is None
+    assert "duplicate" in dup[0]["failure_first_summary"]
+    # Only one workflow ran for the request.
+    jobs = client.get("/jobs", params={"request_id": rid}, headers=h(client, "read")).json()["jobs"]
+    assert len(jobs) == 1
+
+
+def test_jobs(client, inbox, label_body):
+    rid = "req-3107-2003"
+    inbox.load(labels={rid: label_body("LOOK")})
+    body = client.post("/trigger", json=_req(rid), headers=h(client, "runner")).json()
+    job_id = body["job_id"]
+    one = client.get(f"/jobs/{job_id}", headers=h(client, "read"))
+    assert one.status_code == 200
+    assert one.json()["request_id"] == rid
+    assert one.json()["outcome"] == "LOOK"
+    assert [n["identifier"] for n in one.json()["nodes"] if n["status"] != "skipped"][0] == "gate"
+    assert client.get(f"/jobs/{job_id}", headers=h(client, "runner")).status_code == 403
+    assert client.get("/jobs/job-9999", headers=h(client, "read")).status_code == 404
+    listed = client.get("/jobs", params={"request_id": rid}, headers=h(client, "read")).json()["jobs"]
+    assert [j["job_id"] for j in listed] == [job_id]
+    blob = json.dumps(one.json())
+    for value in client.tokens.values():
+        assert value not in blob
+
+
+def test_failure_first_multi_request(client, inbox, label_body):
+    """NOTIFY then an approved REVIEW whose verify fails: each result leads with its own state."""
+    notify_id, review_id = "req-3107-2004", "req-3107-2002"
+    inbox.load(
+        labels={notify_id: label_body("NOTIFY"), review_id: label_body("REVIEW")},
+        approvals={review_id: APPROVE},
+    )
+    first = client.post("/trigger", json=_req(notify_id), headers=h(client, "runner"))
+    second = client.post("/trigger", json=_req(review_id), headers=h(client, "runner"))
+    assert first.status_code == second.status_code == 200
+    a, b = first.json(), second.json()
+    assert a["result"] == "no_change"
+    assert not a["failure_first_summary"].startswith("Failed:")
+    assert b["result"] == "failed"
+    assert b["failure_first_summary"] == "Failed: verify on pe7, rolled back"
+    assert next(iter(b)) == "failure_first_summary"
+    assert second.text.lstrip().startswith('{"failure_first_summary"')
+    listed = client.get("/jobs", params={"request_id": review_id}, headers=h(client, "read")).json()["jobs"]
+    assert listed[0]["failure_first_summary"].startswith("Failed: verify")
+    again = client.get("/jobs", params={"request_id": notify_id}, headers=h(client, "read")).json()["jobs"]
+    assert again[0]["failure_first_summary"] == a["failure_first_summary"]
+
+
+def test_confirm_false_act(client, inbox, label_body):
+    rid = "req-3107-2005"
+    r = client.post("/admin/reset", json={"stage_register_overrides": {"f2/write_low": "act"}}, headers=h(client, "admin"))
+    assert r.status_code == 200, r.text
+    inbox.load(labels={rid: label_body("ACT")})
+    body = client.post("/trigger", json=_req(rid), headers=h(client, "runner")).json()
+    assert body["outcome"] == "ACT"
+    assert body["result"] == "executed"
+
+    assert client.post("/confirm-false-act", json={"request_id": rid, "by_role": "SME"}, headers=h(client, "read")).status_code == 403
+    assert client.post("/confirm-false-act", json={"request_id": "req-3107-9999", "by_role": "SME"}, headers=h(client, "admin")).status_code == 404
+    assert client.post("/confirm-false-act", json={"request_id": rid, "by_role": "agent"}, headers=h(client, "admin")).status_code == 400
+
+    c = client.post("/confirm-false-act", json={"request_id": rid, "by_role": "SME"}, headers=h(client, "admin"))
+    assert c.status_code == 200, c.text
+    reg = client.get("/admin/stage-register", headers=h(client, "admin")).json()
+    entry = reg["f2/write_low"]
+    assert entry["stage"] == "recommend"
+    assert entry["history"][-1]["request_id"] == rid
+    assert entry["history"][-1]["by_role"] == "SME"
+    assert reg["f2/notify"]["stage"] == "shadow"
+
+    r = client.post("/admin/reset", json={}, headers=h(client, "admin"))
+    assert r.status_code == 200
+    reg = client.get("/admin/stage-register", headers=h(client, "admin")).json()
+    assert reg["f2/write_low"] == {"stage": "shadow", "history": []}
+    assert client.get("/jobs", params={"request_id": rid}, headers=h(client, "read")).json()["jobs"] == []
+    # Seen IDs are cleared too: the same request runs again.
+    assert client.post("/trigger", json=_req(rid), headers=h(client, "runner")).status_code == 200
+
+
+def test_admin_routes_need_admin(client):
+    assert client.get("/admin/stage-register", headers=h(client, "read")).status_code == 403
+    assert client.post("/admin/reset", json={}, headers=h(client, "runner")).status_code == 403
+    bad = client.post("/admin/reset", json={"stage_register_overrides": {"f2/write_low": "turbo"}}, headers=h(client, "admin"))
+    assert bad.status_code == 400

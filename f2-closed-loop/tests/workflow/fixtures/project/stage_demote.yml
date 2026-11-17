@@ -1,0 +1,14 @@
+---
+# Test stand-in for the stage demotion job: applies a confirmed false ACT to the
+# runtime stage register with the collection filter and publishes the result.
+- name: Stand-in stage demotion job
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Publish the demoted stage register
+      ansible.builtin.set_stats:
+        data: >-
+          {{ {'stage_register': stage_register
+                | telco_blueprints.f2_gate.apply_false_act(stage_key, request_id, by_role, demoted_at)} }}
+        per_host: false
