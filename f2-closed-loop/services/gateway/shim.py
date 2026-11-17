@@ -53,6 +53,7 @@ from starlette.responses import JSONResponse
 from common import settings
 from common.endpoints import profile_url
 from gateway.audit import AuditLog
+from gateway.screen import Screen
 from gateway.tokens import CATALOG, TokenError, load_roles, roles_for, verify
 
 BACKENDS = tuple(CATALOG)  # tmf642, tmf621, tmf628, tmf639, device, classify, action
@@ -132,7 +133,7 @@ def _admin_denied(request: Request, admin_token: str) -> Optional[JSONResponse]:
 class GatewayPolicy(Middleware):
     """Per-tool roles, audit of every call, and the response screen."""
 
-    def __init__(self, key: str, audit: AuditLog, proxy_timeout_s: float, screen=None):
+    def __init__(self, key: str, audit: AuditLog, proxy_timeout_s: float, screen: Optional[Screen] = None):
         self.key = key
         self.audit = audit
         self.proxy_timeout_s = proxy_timeout_s
@@ -224,7 +225,7 @@ def create_gateway(
     key: str,
     audit: AuditLog,
     proxy_timeout_s: float,
-    screen=None,
+    screen: Optional[Screen] = None,
 ) -> FastMCP:
     missing = [s for s in BACKENDS if s not in backends]
     if missing:
@@ -244,6 +245,7 @@ def create_app(
     soc_url: Optional[str] = None,
     roles_path: Optional[Path] = None,
     audit_path: Optional[Path] = None,
+    patterns_path: Optional[Path] = None,
 ):
     """The gateway ASGI app: /mcp plus /healthz, GET /admin/audit, POST /admin/reset."""
     s = settings.load(required=("F2_GATEWAY_KEY", "F2_ADMIN_TOKEN", "F2_SOC_TOKEN"))
@@ -252,7 +254,7 @@ def create_app(
     audit_path = audit_path or (os.environ.get("F2_GATEWAY_AUDIT_FILE", "").strip() or None)
     audit = AuditLog(path=audit_path)
     admin_token = s.token("F2_ADMIN_TOKEN")
-    screen = _make_screen(soc_url, s.token("F2_SOC_TOKEN"))
+    screen = Screen.from_file(patterns_path, soc_url=soc_url or profile_url("soc_url"), soc_token=s.token("F2_SOC_TOKEN"))
     gw = create_gateway(
         backends or default_backends(),
         key=s.token("F2_GATEWAY_KEY"),
@@ -299,14 +301,6 @@ def create_app(
     app = gw.http_app(path="/mcp", middleware=[ASGIMiddleware(StripRoutingHeaders)])
     app.state.gateway = gw
     app.state.audit = audit
+    app.state.screen = screen
     app.state.proxy_timeout_s = proxy_timeout_s
     return app
-
-
-def _make_screen(soc_url: Optional[str], soc_token: str):
-    """The response screen (None until the screen module is present)."""
-    try:
-        from gateway.screen import Screen
-    except ImportError:
-        return None
-    return Screen.from_file(soc_url=soc_url or profile_url("soc_url"), soc_token=soc_token)
