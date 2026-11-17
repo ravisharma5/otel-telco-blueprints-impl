@@ -77,7 +77,9 @@ TICKETS = [
         "severity": "major",
         "ticketType": "incident",
         "status": "inProgress",
-        "relatedEntity": [{"id": "pe7", "role": "affectedResource", "@referredType": "Resource"}],
+        "relatedEntity": [
+            {"role": "affectedResource", "@type": "RelatedEntity", "entity": {"id": "pe7", "@referredType": "Resource"}}
+        ],
     }
 ]
 KPIS = {"pe7": {"cpu_util": [41, 97, 95, 52]}}

@@ -29,3 +29,6 @@ services:
   tmf628_url: http://127.0.0.1:8628
   tmf639_url: http://127.0.0.1:8639
   device_url: http://127.0.0.1:8700
+
+tool_path:                    # agent tool path (MCP servers and the gateway)
+  runner_url: http://127.0.0.1:8800

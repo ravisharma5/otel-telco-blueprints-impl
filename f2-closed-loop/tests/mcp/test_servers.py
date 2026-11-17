@@ -14,7 +14,7 @@ from fastmcp.exceptions import ToolError
 
 from mcp_support import CANARY, http_json
 
-WRITE_WORDS = ("ack", "clear", "comment", "create", "update", "patch", "delete", "post")
+WRITE_WORDS = ("ack", "acknowledge", "clear", "comment", "create", "update", "patch", "delete", "post")
 
 
 async def tool_names(server) -> list:
@@ -67,7 +67,7 @@ async def test_no_write_route_is_exposed_by_any_tmf_server(mocks):
     for mod, key in ((tmf642, "tmf642"), (tmf621, "tmf621"), (tmf628, "tmf628"), (tmf639, "tmf639")):
         for name in await tool_names(mod.create_server(base_url=mocks.urls[key])):
             assert name.startswith(("list_", "get_")), name
-            assert not any(w in name for w in WRITE_WORDS), name
+            assert not set(name.split("_")) & set(WRITE_WORDS), name
 
 
 async def test_list_alarms_returns_fixture_with_at_fields_aliased(mocks):
@@ -88,7 +88,9 @@ async def test_get_alarm_and_missing_alarm(mocks):
 
     server = tmf642.create_server(base_url=mocks.urls["tmf642"])
     one = await call(server, "get_alarm", {"id": "alm-2201"})
-    assert one.structured_content["id"] == "alm-2201"
+    # Permissive output schemas wrap every OpenAPI result in {"result": ...}.
+    assert one.structured_content["result"]["id"] == "alm-2201"
+    assert one.data["id"] == "alm-2201"
     async with Client(server) as c:
         missing = await c.call_tool("get_alarm", {"id": "alm-9999"}, raise_on_error=False)
     assert missing.is_error

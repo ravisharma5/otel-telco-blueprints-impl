@@ -14,6 +14,11 @@ Variables:
 - F2_SOC_TOKEN: gateway to the SOC case mock
 - F2_PROFILE: path to the run profile YAML (default config/offline.yml)
 - F2_COMMIT: commit SHA of the run, reported as run.commit (default "unknown")
+
+Timeouts (seconds, default 120, longer than a full workflow run):
+
+- F2_RUNNER_TIMEOUT_S: action-request MCP server to runner POST /trigger
+- F2_PROXY_TIMEOUT_S: gateway to each MCP server backend
 """
 
 from __future__ import annotations
@@ -45,6 +50,8 @@ DEFAULT_PORTS = {
     "runner": 8800,
 }
 MCP_PORT_BASE = 9001  # MCP servers listen on 9001..9007
+DEFAULT_TIMEOUT_S = 120.0
+TIMEOUT_VARS = ("F2_RUNNER_TIMEOUT_S", "F2_PROXY_TIMEOUT_S")
 
 
 class SettingsError(RuntimeError):
@@ -93,3 +100,20 @@ def load(
     profile = env.get("F2_PROFILE", "").strip() or DEFAULT_PROFILE
     commit = env.get("F2_COMMIT", "").strip() or "unknown"
     return Settings(tokens=tokens, profile=profile, commit=commit)
+
+
+def timeout_seconds(name: str, environ: Optional[Mapping[str, str]] = None) -> float:
+    """One named timeout in seconds (default 120); a bad value fails fast."""
+    if name not in TIMEOUT_VARS:
+        raise SettingsError(f"unknown timeout variable: {name}")
+    env = os.environ if environ is None else environ
+    raw = env.get(name, "").strip()
+    if not raw:
+        return DEFAULT_TIMEOUT_S
+    try:
+        value = float(raw)
+    except ValueError:
+        raise SettingsError(f"{name} must be a number of seconds") from None
+    if not 0 < value <= 3600:
+        raise SettingsError(f"{name} must be between 0 and 3600 seconds")
+    return value
