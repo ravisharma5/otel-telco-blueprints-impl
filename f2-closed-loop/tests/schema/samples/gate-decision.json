@@ -1,0 +1,16 @@
+{
+  "kind": "gate_decision",
+  "schema_version": "1",
+  "decision_id": "dec-0001",
+  "request_id": "req-0001",
+  "correlation_id": "inc-2041",
+  "decided_at": "2026-11-09T10:15:01Z",
+  "model_label": "REVIEW",
+  "label_probabilities": {"LOOK": 0.05, "NOTIFY": 0.1, "REVIEW": 0.7, "ACT": 0.13, "STOP": 0.02},
+  "policy_ceiling": "REVIEW",
+  "outcome": "REVIEW",
+  "policy_version": "noc-gate-policy-3",
+  "model_revision": "decision-slot@rev-a1b2c3",
+  "required_approver": "approver",
+  "reasons": ["Policy ceiling is REVIEW"]
+}

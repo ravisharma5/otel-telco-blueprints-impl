@@ -1,0 +1,17 @@
+policy_version: noc-gate-policy-1
+letter_map: {A: LOOK, B: NOTIFY, C: REVIEW, D: ACT, E: STOP}
+class_ceilings: {read: LOOK, notify: NOTIFY, write_low: ACT, write_high: REVIEW}
+stage_ceilings: {shadow: LOOK, assist: NOTIFY, recommend: REVIEW, act: ACT}
+approvers: {notify: null, write_low: approver, write_high: approver}
+approved_playbooks:
+  pb-bgp-soft-reset: {risk_class: write_low, params: [device, neighbor]}
+  pb-interface-restart: {risk_class: write_low, params: [device, interface]}
+  pb-traffic-drain: {risk_class: write_high, params: [device]}
+review_band_semantics: lower-to-review
+parameters:
+  label_mass_floor: {value: 0.8, owner_role: model owner, status: pending operator SME sign-off}
+  min_act_probability: {value: 0.7, owner_role: risk owner, status: pending operator SME sign-off}
+  review_band_low: {value: 0.4, owner_role: risk owner, status: pending operator SME sign-off}
+  probability_sum_tolerance: {value: 0.02, owner_role: platform team, status: pending operator SME sign-off}
+  false_act_budget: {value: 0.0, owner_role: risk owner, status: pending operator SME sign-off}
+  min_no_write_share: {value: 0.5, owner_role: SME, status: pending operator SME sign-off}

@@ -1,0 +1,12 @@
+f2/read: {stage: act, history: []}
+f2/notify: {stage: act, history: []}
+f2/write_low:
+  stage: recommend
+  history:
+    - from: act
+      to: recommend
+      at: "2026-11-09T10:05:00Z"
+      by_role: SME
+      reason: confirmed false ACT
+      request_id: req-3107-0001
+f2/write_high: {stage: recommend, history: []}

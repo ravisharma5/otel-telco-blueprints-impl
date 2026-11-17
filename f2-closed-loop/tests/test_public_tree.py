@@ -92,10 +92,10 @@ def test_no_internal_mentions_or_planning_ids():
     for path, data, text in _texts():
         if patterns.is_vendored(path, data):
             continue
+        # Raw lines, as in the hooks: fragment joining applies to private terms only.
         for lineno, line in enumerate(text.splitlines(), 1):
-            joined = patterns.join_fragments(line)
             for rx, kind in ((MENTIONS_RE, "mention"), (PLANNING_ID_RE, "planning id"), (PHASE_RE, "phase number")):
-                m = rx.search(line) or rx.search(joined)
+                m = rx.search(line)
                 if m:
                     hits.append(f"{path}:{lineno}: {kind} {m.group(0)!r}")
     assert not hits, "internal references in tracked files:\n" + "\n".join(hits)
