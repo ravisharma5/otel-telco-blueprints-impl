@@ -17,7 +17,7 @@ fixtures:
   topology:
     - {id: site-0101, devices: [pe7]}
   devices:
-    pe7: {bgp: {neighbor-10.0.0.2: {state: Idle}}, cpu: {util_pct: 52}}
+    pe7: {local_as: 64496, bgp: {neighbors: {"192.0.2.2": {state: Idle, remote_as: 64500, prefixes_received: 0}}}, cpu: {history: [41, 97, 95, 52]}}
   classification:
     alm-3107: control-plane-overload
   faults:
@@ -46,10 +46,10 @@ steps:
         capability: router.bgp_soft_reset
         risk_class: write_low
         proposed_step:
-          summary: Soft reset BGP neighbor 10.0.0.2 on pe7
-          parameters: {device: pe7, neighbor: 10.0.0.2}
+          summary: Soft reset BGP neighbor 192.0.2.2 on pe7
+          parameters: {device: pe7, neighbor: 192.0.2.2}
         evidence_bundle:
-          observed: ["BGP neighbor 10.0.0.2 on pe7 went Idle after a CPU spike"]
+          observed: ["BGP neighbor 192.0.2.2 on pe7 went Idle after a CPU spike"]
           conclusion_strength: correlated
           existing_ticket: null
           recent_change: null

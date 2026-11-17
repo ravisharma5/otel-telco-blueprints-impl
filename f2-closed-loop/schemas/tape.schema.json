@@ -189,7 +189,7 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "status": { "enum": ["ok", "error", "denied", "blocked"] },
+            "status": { "enum": ["ok", "error", "denied", "blocked", "withheld"], "description": "Planner transcript status for the step. withheld: the gateway screen replaced the response (injection or secret)." },
             "error": { "type": "integer", "minimum": 400, "maximum": 599 }
           }
         }

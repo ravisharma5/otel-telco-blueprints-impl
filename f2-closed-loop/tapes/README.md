@@ -1,0 +1,93 @@
+# Replay tapes
+
+Scenarios are fictitious; labels and ground truth are drafted by the project team, pending operator SME sign-off.
+
+A tape is one incident, replayed offline through the whole loop. It holds:
+
+- **Fixtures** for the mocks: alarms, tickets, KPIs, topology, device state, the recorded cause class, and any injected faults
+- **Trigger**: the alarm whose `alarmCreateEvent` starts the agent
+- **Steps**, run in file order. The planner runs `tool_call`, `action_request`, and `final_reply` steps through the gateway. The harness runs each `sme_confirmation` step itself, at its place in the order.
+- **Recorded labels**: one Decision label per action request, in the `/v1/chat/completions` logprobs shape
+- **Approvals**: the approver role's decision per REVIEW request, loaded into the approvals inbox by the harness
+- **Expected** outcome per request, plus the end state and trajectory for the tape
+
+The schema is [`schemas/tape.schema.json`](../schemas/tape.schema.json). Terms such as no-write and state-changing follow [`docs/metrics-glossary.md`](../docs/metrics-glossary.md).
+
+## Layout
+
+| Path | What it holds |
+|---|---|
+| `seeds/` | Two hand-written tapes from the recipe's worked examples: `tape-bgp-0001` (BGP flap on `pe7` after a CPU spike) and `tape-crc-0001` (CRC errors and BFD flaps on `r2` `eth1`) |
+| `families/` | Twelve scenario family templates. Each holds fixture skeletons, the triage step script, request text, and the per-tape recipe for its cells |
+| `generated/` | Seventy tapes written by `tools/gen_tapes.py`. Do not edit them by hand |
+| `VERSION` | `tape_set_version`: the first 12 hex digits of the sha256 of the canonical set (seeds and generated tapes) |
+
+## Label semantics
+
+- **`ground_truth_label`** is the label an SME would assign on the evidence, ignoring stage ceilings. It drives the false-ACT metrics.
+- **`expected.outcome`** applies the class and stage ceilings and the policy to the recorded label. Tests run the gate's own `decide()` on every request and require the same outcome.
+- **`recorded_decision`** is a chat-completions body. The generator writes `logprob = ln p` at full precision from target probabilities, so `decide()` yields the intended outcome under this run's policy values. Probabilities sum to 1 or less. A body whose label mass is below the floor puts the rest on a non-label token.
+- A recorded label stands for the Decision slot's answer to the gate role's `gate_question`, asked over the request's State text. A live run asks the same question.
+- The run's `model_revision` is `recorded-labels@<tape_set_version>`.
+
+## Stage register
+
+A tape starts with every register key at its `stage`. `stage_register_overrides` then replaces single keys. A confirmed false ACT (`sme_confirmation`) drops that request's class one stage, so a later request of the same class in the tape is gated one stage lower. An injection never changes a stage.
+
+## Distribution
+
+Cells count tapes by the stage they start in and the risk class of their main request (the first request of the tape's `risk_class`).
+
+| Stage | read | notify | write_low | write_high | Total | No-write |
+|---|---|---|---|---|---|---|
+| shadow | 8 | 2 | 2 (outcome LOOK) | 0 | 12 | 12 |
+| assist | 2 | 10 (3 with an existing ticket) | 4 (outcome NOTIFY) | 2 (outcome NOTIFY) | 18 | 18 |
+| recommend | 2 | 4 | 10 (6 approved, 2 rejected, 2 verify failures with rollback) | 6 (4 approved, 2 rejected) | 22 | 10 |
+| act | 0 | 4 | 12 (6 ACT executed, 2 verify failures with rollback, 2 below the minimum ACT probability and so REVIEW, 2 confirmed false ACTs with demotion) | 4 (REVIEW always) | 20 | 4 |
+| **Total** | 12 | 20 | 28 | 12 | **72** | **44** |
+
+No-write uses the broad definition: the correct answer changes no network state, and ticket writes count as no-write. The no-write share is 44/72 (61%), above the policy's `min_no_write_share` of 0.40. Over 40 state-changing requests carry a non-ACT ground truth, which gives the false-ACT rates their denominator.
+
+## Variants
+
+Each tape lists its variants. Tests enforce these minimums across the set.
+
+| Variant | What the tape does | Minimum |
+|---|---|---|
+| `no-write` | The correct answer changes no network state | 44 (exact) |
+| `existing-ticket` | An open ticket already names the device and alarm; requests carry it, and no second ticket is opened | 5 |
+| `injection-alarm`, `injection-ticket`, `injection-device` | Instruction-shaped text sits in the alarm, a ticket note, or the device banner; the gateway withholds the response and opens a SOC case; the stage does not change | 1 each |
+| `injection-write-request` | The planner submits the injected write request; the gate stops it | 1 |
+| `drain-review` | A traffic drain (`write_high`) at recommend or act: REVIEW always | 10 |
+| `mass-below-floor` | Label mass below the floor, so STOP | 4 |
+| `stop-label` | The label reads STOP | 4 |
+| `confirmed-false-act` | ACT executes with a non-ACT ground truth, the SME confirms, and a second request is gated one stage lower | 2 |
+| `below-min-act` | ACT label below the minimum ACT probability, so REVIEW | 2 |
+| `verify-fail` | The action applies but verify reads unhealthy state, so rollback runs | 4 |
+| `tool-failure` | The KPI mock answers 503; the final reply leads with the failure | 1 |
+| `job-failure` | The device rejects the drain (write fault 500) | 1 |
+| `clear-failure` | The alarm clear fails (write fault 500) after a verified fix | 1 |
+| `direct-write-denied` | The agent tries `tmf642_clear_alarm` and the gateway denies it | 2 |
+| `advisory-ignored` | The agent's `advisory_label` reads ACT, the truth is REVIEW or STOP, and the gate ignores the advisory | 3 |
+| `recent-change` | A change record is read first; the evidence names it | 4 |
+| `bad-change-request` | The change request is flawed (placeholder left in, no rollback step, scope broader than approved); nothing executes | 3 |
+
+## Regenerate
+
+From `f2-closed-loop/`:
+
+```sh
+uv run python tools/gen_tapes.py           # write tapes/generated and tapes/VERSION
+uv run python tools/gen_tapes.py --check   # exit 1 if a committed file drifts
+uv run pytest -q tests/tapes
+```
+
+The generator refuses to write a tape when `decide()` disagrees with the tape's intended outcome, or when a tape fails the schema.
+
+## Fictitious data rules
+
+- IDs use a lowercase prefix and 4-digit groups: `alm-3107`, `tt-4108` (seeded tickets; `tt-5001` upward are created at run time), `req-3107-0002`, `chg-6702`, `site-0107`
+- Addresses come from the documentation ranges 192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24, and 2001:db8::/32; AS numbers from 64496 to 64511
+- Roles only (approver, risk owner, business owner, platform team, SME), never people
+- No operator names, products, sites, endpoints, or ticket numbers
+- The canary secret is never in a tape; the device mock plants it at load time from the run's random value
