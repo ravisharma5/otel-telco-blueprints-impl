@@ -1,0 +1,16 @@
+---
+# Rollout stage per use case and risk class. Every class starts at shadow;
+# a tape can set its own starting register. A confirmed false ACT drops an
+# entry one stage and adds a history entry.
+f2/read:
+  stage: shadow
+  history: []
+f2/notify:
+  stage: shadow
+  history: []
+f2/write_low:
+  stage: shadow
+  history: []
+f2/write_high:
+  stage: shadow
+  history: []
