@@ -1,0 +1,71 @@
+---
+# Offline stand-in for an AAP approval node. The only source of a human
+# decision is the approvals inbox, which the harness loads from the tape (admin
+# token); the agent's request is never consulted. Approve leads to success;
+# reject, a timeout, a missing entry, or a role mismatch leads to failure.
+# Publishes approval {role, decision, decided_at} with set_stats.
+- name: Read the recorded approver decision
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    approval_request_id: "{{ gate_decision.request_id | default('') }}"
+    approval_required: "{{ required_approver | default(none) }}"
+  tasks:
+    - name: Require a gate decision that names an approver role
+      ansible.builtin.assert:
+        that:
+          - gate_decision is defined
+          - gate_decision is mapping
+          - (approval_request_id | length) > 0
+          - approval_required is string
+          - (approval_required | length) > 0
+          - (approval_role | default(approval_required)) == approval_required
+        fail_msg: No approver role is required for this request
+        quiet: true
+
+    - name: Read the approval entry from the inbox
+      ansible.builtin.uri:
+        url: "{{ inbox_url }}/approvals/{{ approval_request_id | urlencode }}"
+        method: GET
+        headers:
+          Authorization: "Bearer {{ lookup('ansible.builtin.env', 'F2_READ_TOKEN') }}"
+        return_content: true
+        status_code: [200, 404]
+        timeout: "{{ decision_timeout_s | default(10) | int }}"
+      register: approval_http
+      no_log: true
+
+    - name: Treat a missing entry as a timeout
+      ansible.builtin.set_fact:
+        approval_entry: "{{ {'decided_by_role': approval_required, 'decision': 'timeout', 'decided_at': now(utc=true, fmt='%Y-%m-%dT%H:%M:%SZ')} }}"
+      when: (approval_http.status | int) == 404
+
+    - name: Take the recorded entry
+      ansible.builtin.set_fact:
+        approval_entry: "{{ approval_http.json }}"
+      when: (approval_http.status | int) == 200
+
+    - name: Check the entry shape and the approver role
+      ansible.builtin.assert:
+        that:
+          - approval_entry is mapping
+          - (approval_entry.decision | default('')) in ['approve', 'reject', 'timeout']
+          - (approval_entry.decided_by_role | default('')) == approval_required
+        fail_msg: Approval entry is malformed or not from the required approver role
+        quiet: true
+
+    - name: Publish the approval to downstream workflow nodes
+      ansible.builtin.set_stats:
+        data: >-
+          {{ {'approval': {'role': approval_entry.decided_by_role,
+                           'decision': approval_entry.decision,
+                           'decided_at': approval_entry.decided_at | default('')}} }}
+        per_host: false
+
+    - name: Fail the node unless the approver approved
+      ansible.builtin.assert:
+        that:
+          - approval_entry.decision == 'approve'
+        fail_msg: "Approval {{ approval_entry.decision }}"
+        quiet: true

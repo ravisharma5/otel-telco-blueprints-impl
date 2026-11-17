@@ -1,0 +1,19 @@
+---
+# Branch check job template. AAP workflow links fire only on success, failure,
+# or always, so each branch of the gate is a check node: this job succeeds when
+# the gate outcome matches and fails with "branch not taken" otherwise. A
+# failed check links to the next check, so exactly one branch fires.
+# services/runner/checks.py states the same condition in Python (parity tested).
+- name: Check the gate outcome
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Take this branch only when the gate outcome matches
+      ansible.builtin.assert:
+        that:
+          - (gate_outcome | default('')) is string
+          - (gate_outcome | default('')) in ((expect_any | default([], true) | list) + ([expect] if (expect | default('', true)) else []))
+        fail_msg: branch not taken
+        success_msg: branch taken
+        quiet: true
