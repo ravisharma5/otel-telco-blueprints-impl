@@ -10,18 +10,21 @@ from gw_support import random_tokens, tool_path
 REQUEST = {"kind": "action_request", "request_id": "req-3107-0009", "risk_class": "write_low"}
 
 
-@pytest.fixture
-def slow_stack():
+@pytest.fixture(params=[("1", "1"), ("1", "8")], ids=["both-1s", "runner-1s-proxy-8s"])
+def slow_stack(request):
+    runner_s, proxy_s = request.param
     with pytest.MonkeyPatch.context() as mp:
-        env = {"F2_RUNNER_TIMEOUT_S": "1", "F2_PROXY_TIMEOUT_S": "1"}
+        env = {"F2_RUNNER_TIMEOUT_S": runner_s, "F2_PROXY_TIMEOUT_S": proxy_s}
         with tool_path(mp, random_tokens(), extra_env=env) as s:
             s.runner.delay_s = 3
+            s.expected_proxy_timeout = float(proxy_s)
             yield s
 
 
 async def test_slow_runner_gives_a_failed_error_through_the_gateway(slow_stack):
+    """Whichever timeout fires first (gateway proxy or runner client), the agent gets a Failed: error."""
     s = slow_stack
-    assert s.gateway_app.state.proxy_timeout_s == 1.0
+    assert s.gateway_app.state.proxy_timeout_s == s.expected_proxy_timeout
     async with s.client(s.token("act")) as c:
         with pytest.raises(ToolError) as info:
             await c.call_tool("action_submit_action_request", {"request": REQUEST})

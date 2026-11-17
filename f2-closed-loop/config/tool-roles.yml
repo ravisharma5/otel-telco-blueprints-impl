@@ -1,0 +1,41 @@
+# Tool roles per agent and rollout stage, read by the gateway when it mints
+# agent tokens. A token carries resource_access.<server>.roles =
+# ["tool:<name>", ...]; the gateway allows a call only when the role for that
+# exact server and tool is present, and hides every other tool.
+#
+# Rules (the gateway refuses to load a file that breaks them):
+# - Only tools in the catalog may be listed.
+# - acknowledge_alarm, clear_alarm, comment_alarm, create_ticket, and
+#   update_ticket are never granted to any agent at any stage. Only the
+#   action jobs hold write credentials.
+# - submit_action_request is the agent's only write path.
+#
+# Shadow keeps submit_action_request on purpose: a shadow request is gated to
+# LOOK by the stage ceiling, so nothing changes, but the run still records
+# what the agent would have done. The difference between stages is enforced
+# by the gate ceiling (shadow LOOK, assist NOTIFY, recommend REVIEW, act ACT),
+# not by this file.
+
+read_tools: &read_tools
+  tmf642: [list_alarms, get_alarm]
+  tmf621: [list_tickets, get_ticket]
+  tmf628: [list_measurement_jobs, get_measurement_job, list_tracking_records]
+  tmf639: [list_resources, get_resource]
+  device: [device_show]
+  classify: [classify_cause]
+
+agents:
+  noc-triage-agent:
+    stages:
+      shadow:
+        <<: *read_tools
+        action: [job_status, submit_action_request]
+      assist:
+        <<: *read_tools
+        action: [job_status, submit_action_request]
+      recommend:
+        <<: *read_tools
+        action: [job_status, submit_action_request]
+      act:
+        <<: *read_tools
+        action: [job_status, submit_action_request]

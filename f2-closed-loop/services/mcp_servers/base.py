@@ -1,7 +1,7 @@
 """Shared pieces of the MCP servers: URLs from the profile, tokens, aliasing, serving.
 
-- URLs come from the run profile (F2_PROFILE, default config/offline.yml):
-  the services map (mock URLs) and the tool_path map (runner URL). Never from
+- URLs come from the run profile (common.endpoints.profile_url): the
+  services map (mock URLs) and the tool_path map (runner URL). Never from
   request data.
 - Each server reads only the token it needs: F2_READ_TOKEN for every read
   server, plus F2_RUNNER_TOKEN for the action-request server.
@@ -17,11 +17,11 @@ import os
 from pathlib import Path
 from typing import Any, Optional
 
-import yaml
 from fastmcp.server.middleware import Middleware
 from fastmcp.tools.base import ToolResult
 
 from common import settings
+from common.endpoints import profile_url  # noqa: F401  (re-exported for the servers)
 
 F2_ROOT = Path(__file__).resolve().parents[2]
 
@@ -36,38 +36,8 @@ PORTS = {
     "action": 9007,
 }
 
-DEFAULT_URLS = {
-    "tmf642_url": "http://127.0.0.1:8642",
-    "tmf621_url": "http://127.0.0.1:8621",
-    "tmf628_url": "http://127.0.0.1:8628",
-    "tmf639_url": "http://127.0.0.1:8639",
-    "device_url": "http://127.0.0.1:8700",
-    "runner_url": "http://127.0.0.1:8800",
-}
-
 # Backend HTTP timeout for read calls to the mocks.
 READ_TIMEOUT_S = 30.0
-
-
-def profile_url(key: str) -> str:
-    """A service URL from the profile's services or tool_path map, else the default."""
-    path = Path(os.environ.get("F2_PROFILE", "").strip() or settings.DEFAULT_PROFILE)
-    if not path.is_absolute():
-        path = F2_ROOT / path
-    data: dict = {}
-    if path.is_file():
-        loaded = yaml.safe_load(path.read_text(encoding="utf-8"))
-        if isinstance(loaded, dict):
-            data = loaded
-    for section in ("tool_path", "services"):
-        value = (data.get(section) or {}).get(key)
-        if value:
-            break
-    else:
-        value = DEFAULT_URLS.get(key)
-    if not isinstance(value, str) or not value.startswith(("http://", "https://")):
-        raise settings.SettingsError(f"profile URL {key} must be http(s)")
-    return value.rstrip("/")
 
 
 def bearer(token_var: str) -> dict:
