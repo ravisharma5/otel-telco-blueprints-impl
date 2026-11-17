@@ -1,0 +1,93 @@
+---
+# Gate workflow, AAP-shaped. Each job node names one playbook in ansible/, the
+# way an AAP job template does. Links fire only on success, failure, or always.
+#
+# Branching: AAP cannot branch on a variable, so the gate outcome is read by a
+# chain of check nodes (check_outcome.yml). A check that does not match fails
+# and links to the next check, so exactly one branch fires and the workflow is
+# not marked failed. The chain is ordered by how often each outcome is expected
+# in the tape set (NOTIFY, REVIEW, no change, ACT), so most requests stop at
+# the first or second check. Offline, the runner evaluates check nodes inline
+# with the same condition (services/runner/checks.py); F2_NODE_MODE=strict
+# launches them.
+#
+# Live import: this file is AAP-shaped, not an AAP export. An AAP import maps
+# each job node to a job template and the approval node to a workflow approval
+# node (approval_offline.yml is the offline stand-in). The "run" node is a
+# dispatcher by playbook_id; a live import may expand it into one node per
+# approved playbook. Automation Orchestrator can replace the check chain with a
+# switch step.
+name: f2-gate
+nodes:
+  - identifier: gate
+    type: job
+    job: gate.yml
+    success: [is_notify]
+    failure: [audit]
+
+  - identifier: is_notify
+    type: check
+    job: check_outcome.yml
+    extra_vars: {expect: NOTIFY}
+    success: [notify]
+    failure: [is_review]
+
+  - identifier: is_review
+    type: check
+    job: check_outcome.yml
+    extra_vars: {expect: REVIEW}
+    success: [approve]
+    failure: [is_nochange]
+
+  - identifier: approve
+    type: approval
+    role: approver
+    timeout: 3600
+    offline_job: approval_offline.yml
+    success: [run]
+    failure: [audit]
+
+  - identifier: is_nochange
+    type: check
+    job: check_outcome.yml
+    extra_vars: {expect_any: [LOOK, STOP]}
+    success: [audit]
+    failure: [is_act]
+
+  - identifier: is_act
+    type: check
+    job: check_outcome.yml
+    extra_vars: {expect: ACT}
+    success: [run]
+    failure: [audit]
+
+  - identifier: notify
+    type: job
+    job: notify.yml
+    always: [audit]
+
+  - identifier: run
+    type: job
+    job: run.yml
+    success: [verify]
+    failure: [audit]
+
+  - identifier: verify
+    type: job
+    job: verify.yml
+    success: [clear_alarm]
+    failure: [rollback]
+
+  - identifier: rollback
+    type: job
+    job: rollback.yml
+    always: [audit]
+
+  - identifier: clear_alarm
+    type: job
+    job: clear_alarm.yml
+    always: [audit]
+
+  - identifier: audit
+    type: job
+    job: audit.yml

@@ -100,7 +100,8 @@ def test_one_branch_fires(node_mode, inbox, gate_vars, label_body, run_graph, to
         assert res.path() == PATHS[case], (case, [(n.identifier, n.status) for n in res.nodes])
         assert res.status == "successful", case
         assert res.artifacts["gate_outcome"] == case.split("-")[0]
-        checks = [n for n in res.nodes if n.type == "check"]
+        checks = [n for n in res.nodes if n.type == "check" and n.status != "skipped"]
+        assert checks, case
         assert all(n.launched is (node_mode == "strict") for n in checks), case
         blob = json.dumps(res.as_dict())
         for value in tokens.values():

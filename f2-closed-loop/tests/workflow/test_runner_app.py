@@ -54,6 +54,9 @@ def client(tokens, inbox, audit_store, tmp_path):
     with TestClient(app) as c:
         c.tokens = tokens
         c.audit_url = audit_store
+        every_class_at_act = {f"f2/{k}": "act" for k in ("read", "notify", "write_low", "write_high")}
+        r = c.post("/admin/reset", json={"stage_register_overrides": every_class_at_act}, headers=h(c, "admin"))
+        assert r.status_code == 200, r.text
         yield c
 
 

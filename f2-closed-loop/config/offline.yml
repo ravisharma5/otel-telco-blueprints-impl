@@ -1,0 +1,31 @@
+---
+# Offline run profile: recorded Decision labels, inline check nodes, the
+# scripted planner as the agent, and local mock URLs. Going live is a profile
+# change only: label_source endpoint reads the Decision endpoint and model from
+# F2_DECISION_ENDPOINT and F2_DECISION_MODEL (token F2_DECISION_TOKEN), and the
+# service URLs point at real systems.
+profile: offline
+use_case: f2
+label_source: recorded        # recorded | endpoint
+node_mode: inline             # inline | strict (F2_NODE_MODE overrides)
+agent_driver: planner         # used by the replay harness
+
+paths:                        # relative to f2-closed-loop/
+  project_dir: ansible
+  workflow: workflow/f2-gate-workflow.yml
+  policy_file: policy/noc-gate-policy-1.yml   # relative to project_dir
+  stage_register: ansible/policy/stage-register.yml
+  gate_schema: vendor/decision-gate.schema.json
+  tape_set_version_file: tapes/VERSION       # read at run time
+
+decision:
+  timeout_s: 10
+
+services:
+  inbox_url: http://127.0.0.1:8720
+  audit_url: http://127.0.0.1:8730
+  tmf642_url: http://127.0.0.1:8642
+  tmf621_url: http://127.0.0.1:8621
+  tmf628_url: http://127.0.0.1:8628
+  tmf639_url: http://127.0.0.1:8639
+  device_url: http://127.0.0.1:8700
