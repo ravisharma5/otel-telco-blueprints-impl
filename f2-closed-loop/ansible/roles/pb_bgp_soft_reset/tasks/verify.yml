@@ -1,0 +1,11 @@
+---
+# Read the device back and check the object is healthy.
+- name: Read the object back
+  ansible.builtin.include_tasks: read.yml
+
+- name: Check the object is healthy
+  ansible.builtin.assert:
+    that:
+      - pb_bgp_soft_reset_read_back.neighbor_state == 'Established'
+    fail_msg: BGP neighbor is not Established
+    quiet: true

@@ -1,0 +1,96 @@
+---
+argument_specs:
+  read:
+    short_description: Read the object this playbook changes
+    description:
+      - Reads the device state with the read token and sets pb_bgp_soft_reset_read_back.
+    options:
+      device_url:
+        type: str
+        required: true
+        description: Device management API base URL (from the run profile).
+      pb_params:
+        type: dict
+        required: true
+        description: The request's proposed_step.parameters, checked by the dispatcher first.
+        options:
+          device:
+            type: str
+            required: true
+            description: Device name.
+          neighbor:
+            type: str
+            required: true
+            description: BGP neighbor address, as configured on the device.
+  run:
+    short_description: BGP soft reset
+    description:
+      - Soft resets one BGP neighbor; verify reads the neighbor back as Established.
+      - Writes with the write token only. The dispatcher (run.yml) has already
+        checked the allowlist and snapshotted the device.
+    options:
+      device_url:
+        type: str
+        required: true
+        description: Device management API base URL (from the run profile).
+      pb_params:
+        type: dict
+        required: true
+        description: The request's proposed_step.parameters, checked by the dispatcher first.
+        options:
+          device:
+            type: str
+            required: true
+            description: Device name.
+          neighbor:
+            type: str
+            required: true
+            description: BGP neighbor address, as configured on the device.
+  verify:
+    short_description: Verify the bgp soft reset by reading the device back
+    options:
+      device_url:
+        type: str
+        required: true
+        description: Device management API base URL (from the run profile).
+      pb_params:
+        type: dict
+        required: true
+        description: The request's proposed_step.parameters, checked by the dispatcher first.
+        options:
+          device:
+            type: str
+            required: true
+            description: Device name.
+          neighbor:
+            type: str
+            required: true
+            description: BGP neighbor address, as configured on the device.
+  rollback:
+    short_description: Restore the pre-action snapshot and check the read-back
+    options:
+      device_url:
+        type: str
+        required: true
+        description: Device management API base URL (from the run profile).
+      pb_params:
+        type: dict
+        required: true
+        description: The request's proposed_step.parameters, checked by the dispatcher first.
+        options:
+          device:
+            type: str
+            required: true
+            description: Device name.
+          neighbor:
+            type: str
+            required: true
+            description: BGP neighbor address, as configured on the device.
+      pb_snapshot_id:
+        type: str
+        required: true
+        description: Snapshot the run job took before the change.
+      pb_pre_state:
+        type: dict
+        required: true
+        description: Read-back from before the change; the restored object must match it.

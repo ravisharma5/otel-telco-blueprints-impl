@@ -1,0 +1,23 @@
+---
+# Read the object this playbook changes (read token only).
+- name: Read the device state
+  ansible.builtin.uri:
+    url: "{{ device_url }}/device/{{ pb_params.device | urlencode }}/state"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ lookup('ansible.builtin.env', 'F2_READ_TOKEN') }}"
+    return_content: true
+    status_code: 200
+    timeout: "{{ decision_timeout_s | default(10) | int }}"
+  register: pb_interface_restart_state
+  no_log: true
+
+- name: Pick the interface from the device state
+  ansible.builtin.set_fact:
+    pb_interface_restart_read_back: >-
+      {{ {'interface': pb_params.interface,
+          'oper_status': pb_interface_restart_intf.oper_status | default('missing'),
+          'crc_rising': pb_interface_restart_intf.crc_rising | default(true),
+          'bfd': pb_interface_restart_intf.bfd | default('missing')} }}
+  vars:
+    pb_interface_restart_intf: "{{ (pb_interface_restart_state.json.interfaces | default({})).get(pb_params.interface, {}) }}"

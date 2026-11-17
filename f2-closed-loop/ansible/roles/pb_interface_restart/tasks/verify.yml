@@ -1,0 +1,13 @@
+---
+# Read the device back and check the object is healthy.
+- name: Read the object back
+  ansible.builtin.include_tasks: read.yml
+
+- name: Check the object is healthy
+  ansible.builtin.assert:
+    that:
+      - pb_interface_restart_read_back.oper_status == 'up'
+      - not (pb_interface_restart_read_back.crc_rising | bool)
+      - pb_interface_restart_read_back.bfd == 'up'
+    fail_msg: interface CRC errors still rising, BFD down, or link down
+    quiet: true

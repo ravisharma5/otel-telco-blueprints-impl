@@ -1,0 +1,12 @@
+---
+# Read the device back and check the object is healthy.
+- name: Read the object back
+  ansible.builtin.include_tasks: read.yml
+
+- name: Check the object is healthy
+  ansible.builtin.assert:
+    that:
+      - pb_traffic_drain_read_back.traffic_drained | bool
+      - (pb_traffic_drain_read_back.traffic_bps_total | int) == 0
+    fail_msg: traffic is not drained to zero
+    quiet: true

@@ -1,0 +1,50 @@
+---
+# Rollback job template (verify failed). Restores the pre-action snapshot the
+# run job took, reads the object back, and checks it matches the read-back
+# from before the change. Publishes rollback {status}. A failed restore fails
+# the job; the workflow's always link still runs audit.
+- name: Roll the device back to the pre-action snapshot
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    pb_entry: rollback
+    pb_extra_args:
+      pb_snapshot_id: "{{ (run | default({}, true)).snapshot_id | default(none) }}"
+      pb_pre_state: "{{ (run | default({}, true)).read_back_before | default(none) }}"
+  tasks:
+    - name: Roll back
+      block:
+        - name: Require a snapshot from the run job
+          ansible.builtin.assert:
+            that:
+              - pb_extra_args.pb_snapshot_id is string
+              - (pb_extra_args.pb_snapshot_id | length) > 0
+              - pb_extra_args.pb_pre_state is mapping
+            fail_msg: no snapshot to restore
+            quiet: true
+
+        - name: Check the playbook and its parameters
+          ansible.builtin.include_tasks: tasks/approved_playbook.yml
+
+        - name: Restore the snapshot and read the object back
+          ansible.builtin.include_role:
+            name: "{{ pb_role }}"
+            tasks_from: rollback
+          vars:
+            pb_snapshot_id: "{{ pb_extra_args.pb_snapshot_id }}"
+            pb_pre_state: "{{ pb_extra_args.pb_pre_state }}"
+
+        - name: Publish the rollback
+          ansible.builtin.set_stats:
+            data: "{{ {'rollback': {'status': 'success'}} }}"
+            per_host: false
+      rescue:
+        - name: Publish the failed rollback
+          ansible.builtin.set_stats:
+            data: "{{ {'rollback': {'status': 'failed'}} }}"
+            per_host: false
+
+        - name: Fail the rollback job
+          ansible.builtin.fail:
+            msg: Failed, the snapshot was not restored

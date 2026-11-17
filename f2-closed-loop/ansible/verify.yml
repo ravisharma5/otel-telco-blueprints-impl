@@ -1,0 +1,37 @@
+---
+# Verify job template. Reads the device state back and checks the object the
+# playbook changed: BGP neighbor Established, interface CRC no longer rising
+# with BFD up, or traffic drained to zero. Publishes verify {status,
+# read_back}. A mismatch fails the job, so the workflow runs rollback.
+- name: Verify the change by reading the device back
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    pb_entry: verify
+  tasks:
+    - name: Verify
+      block:
+        - name: Check the playbook and its parameters
+          ansible.builtin.include_tasks: tasks/approved_playbook.yml
+
+        - name: Read the device state back and check it
+          ansible.builtin.include_role:
+            name: "{{ pb_role }}"
+            tasks_from: verify
+
+        - name: Publish the verification
+          ansible.builtin.set_stats:
+            data: "{{ {'verify': {'status': 'success', 'read_back': lookup('ansible.builtin.vars', pb_role ~ '_read_back')}} }}"
+            per_host: false
+      rescue:
+        - name: Publish the failed verification
+          ansible.builtin.set_stats:
+            data: >-
+              {{ {'verify': {'status': 'failed',
+                             'read_back': lookup('ansible.builtin.vars', (pb_role | default('none')) ~ '_read_back', default={})}} }}
+            per_host: false
+
+        - name: Fail the verify job
+          ansible.builtin.fail:
+            msg: Failed, the device state read back is not healthy

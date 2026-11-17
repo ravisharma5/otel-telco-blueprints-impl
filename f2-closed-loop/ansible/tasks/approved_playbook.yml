@@ -1,0 +1,47 @@
+---
+# Shared by run.yml, verify.yml, and rollback.yml before any include_role.
+# The role name comes from the request, so it is checked against the policy's
+# approved_playbooks first; then the request's class and parameters are checked
+# against the policy entry and the role's argument spec for this entry point.
+# Inputs: action_request, policy_file, device_url, pb_entry, pb_extra_args
+# (optional). Sets pb_role and pb_params. Writes nothing.
+
+- name: Load the approved playbooks from the policy
+  ansible.builtin.set_fact:
+    pb_policy: "{{ lookup('ansible.builtin.file', pb_policy_path) | from_yaml }}"
+  vars:
+    pb_policy_path: "{{ policy_file if (policy_file is abs) else (playbook_dir ~ '/' ~ policy_file) }}"
+
+- name: Refuse a playbook that is not approved
+  ansible.builtin.assert:
+    that:
+      - action_request is mapping
+      - action_request.playbook_id | default(none) is string
+      - action_request.playbook_id in pb_policy.approved_playbooks
+    fail_msg: playbook not approved
+    quiet: true
+
+- name: Read the policy entry and the parameters
+  ansible.builtin.set_fact:
+    pb_entry_policy: "{{ pb_policy.approved_playbooks[action_request.playbook_id] }}"
+    pb_role: "{{ action_request.playbook_id | replace('-', '_') }}"
+    pb_params: "{{ (action_request.proposed_step | default({})).parameters | default({}) }}"
+
+- name: Refuse a class or parameters the policy does not allow for this playbook
+  ansible.builtin.assert:
+    that:
+      - action_request.risk_class == pb_entry_policy.risk_class
+      - pb_params is mapping
+      - (pb_params.keys() | difference(pb_entry_policy.params) | length) == 0
+      - (pb_params.values() | reject('string') | list | length) == 0
+      - (pb_params.values() | reject('match', '^[A-Za-z0-9./:-]{1,64}$') | list | length) == 0
+      - (pb_params.device | default('')) is match('^[a-z][a-z0-9-]{0,31}$')
+    fail_msg: request class or parameters not allowed for this playbook
+    quiet: true
+
+- name: Check the parameters against the playbook's argument spec (before any write)
+  ansible.builtin.validate_argument_spec:
+    argument_spec: "{{ pb_specs.argument_specs[pb_entry].options }}"
+    provided_arguments: "{{ {'pb_params': pb_params, 'device_url': device_url} | combine(pb_extra_args | default({})) }}"
+  vars:
+    pb_specs: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/roles/' ~ pb_role ~ '/meta/argument_specs.yml') | from_yaml }}"

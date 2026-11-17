@@ -1,0 +1,20 @@
+---
+# Read the object this playbook changes (read token only).
+- name: Read the device state
+  ansible.builtin.uri:
+    url: "{{ device_url }}/device/{{ pb_params.device | urlencode }}/state"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ lookup('ansible.builtin.env', 'F2_READ_TOKEN') }}"
+    return_content: true
+    status_code: 200
+    timeout: "{{ decision_timeout_s | default(10) | int }}"
+  register: pb_traffic_drain_state
+  no_log: true
+
+- name: Sum the traffic from the device state
+  ansible.builtin.set_fact:
+    pb_traffic_drain_read_back: >-
+      {{ {'traffic_drained': pb_traffic_drain_state.json.traffic_drained | default(false) | bool,
+          'traffic_bps_total': ((pb_traffic_drain_state.json.interfaces | default({})).values()
+                                | map(attribute='traffic_bps') | map('int') | sum)} }}
