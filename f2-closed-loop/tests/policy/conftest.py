@@ -1,0 +1,111 @@
+"""Policy test helpers.
+
+The gate and stage filters live in a playbook-adjacent Ansible collection.
+Putting the collections directory on sys.path lets pytest import them as
+plain Python, with no Ansible runtime.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+from jsonschema import Draft202012Validator
+
+F2_ROOT = Path(__file__).resolve().parents[2]
+COLLECTIONS = F2_ROOT / "ansible" / "collections"
+POLICY_FILE = F2_ROOT / "ansible" / "policy" / "noc-gate-policy-1.yml"
+STAGE_REGISTER_FILE = F2_ROOT / "ansible" / "policy" / "stage-register.yml"
+GATE_SCHEMA = F2_ROOT / "vendor" / "decision-gate.schema.json"
+
+if str(COLLECTIONS) not in sys.path:
+    sys.path.insert(0, str(COLLECTIONS))
+
+LETTERS = {"A": "LOOK", "B": "NOTIFY", "C": "REVIEW", "D": "ACT", "E": "STOP"}
+LABEL_TO_LETTER = {v: k for k, v in LETTERS.items()}
+
+
+def chat(top: dict) -> dict:
+    """Build a chat-completions body whose first token has these top_logprobs."""
+    entries = [{"token": tok, "logprob": lp, "bytes": list(tok.encode())} for tok, lp in top.items()]
+    first = next(iter(top), "D")
+    return {
+        "id": "cmpl-0001",
+        "object": "chat.completion",
+        "choices": [
+            {
+                "index": 0,
+                "message": {"role": "assistant", "content": first},
+                "logprobs": {"content": [{"token": first, "logprob": top.get(first, 0.0), "top_logprobs": entries}]},
+                "finish_reason": "length",
+            }
+        ],
+    }
+
+
+def chat_from_probs(probs: dict) -> dict:
+    """Chat body from label probabilities (labels with p == 0 are left out)."""
+    top = {LABEL_TO_LETTER[lab]: math.log(p) for lab, p in probs.items() if p > 0}
+    if not top:
+        top = {"Z": -0.01}
+    return chat(top)
+
+
+def load_yaml(path: Path):
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+def schema_validator(path: Path) -> Draft202012Validator:
+    schema = json.loads(path.read_text(encoding="utf-8"))
+    Draft202012Validator.check_schema(schema)
+    return Draft202012Validator(schema)
+
+
+@pytest.fixture(scope="session")
+def policy() -> dict:
+    return load_yaml(POLICY_FILE)
+
+
+@pytest.fixture(scope="session")
+def stage_register() -> dict:
+    return load_yaml(STAGE_REGISTER_FILE)
+
+
+@pytest.fixture(scope="session")
+def gate_validator() -> Draft202012Validator:
+    return schema_validator(GATE_SCHEMA)
+
+
+@pytest.fixture
+def request_doc() -> dict:
+    return {
+        "kind": "action_request",
+        "schema_version": "1",
+        "request_id": "req-3107-0001",
+        "correlation_id": "inc-2041",
+        "submitted_at": "2026-11-09T10:15:00Z",
+        "agent_identity": "noc-triage-agent",
+        "capability": "router.restart_interface",
+        "risk_class": "write_low",
+        "proposed_step": {
+            "summary": "Restart interface eth1 on router r2",
+            "parameters": {"device": "r2", "interface": "eth1"},
+        },
+        "evidence_bundle": {
+            "observed": ["eth1 on r2 shows rising CRC errors since 09:58"],
+            "conclusion_strength": "correlated",
+            "existing_ticket": None,
+            "recent_change": None,
+        },
+        "state_changing": True,
+        "playbook_id": "pb-interface-restart",
+        "advisory_label": "REVIEW",
+    }
+
+
+def register_at(stage: str) -> dict:
+    return {f"f2/{cls}": {"stage": stage, "history": []} for cls in ("read", "notify", "write_low", "write_high")}
