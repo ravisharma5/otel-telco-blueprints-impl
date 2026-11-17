@@ -23,6 +23,15 @@ POLICY_FILE = "policy/noc-gate-policy-1.yml"
 STAGE_REGISTER_FILE = ANSIBLE_DIR / "policy" / "stage-register.yml"
 TAPE_SET_VERSION = "tapes-test-0001"
 
+# Check nodes of the workflow graph, in chain order (test_graph checks the file
+# matches; test_check_parity runs every one against every outcome).
+GRAPH_CHECKS = [
+    ("is_notify", {"expect": "NOTIFY"}),
+    ("is_review", {"expect": "REVIEW"}),
+    ("is_nochange", {"expect_any": ["LOOK", "STOP"]}),
+    ("is_act", {"expect": "ACT"}),
+]
+
 LETTERS = {"A": "LOOK", "B": "NOTIFY", "C": "REVIEW", "D": "ACT", "E": "STOP"}
 LABEL_TO_LETTER = {v: k for k, v in LETTERS.items()}
 
