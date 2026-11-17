@@ -1,0 +1,40 @@
+Vendored TMF Open API specifications
+
+Each file below is copied byte for byte from a TM Forum Open API repository at
+the commit shown. The source repositories are licensed under the Apache
+License 2.0 (Apache-2.0); see each repository's LICENSE file. Do not edit these
+files: update one by copying the file from a newer commit and changing its
+commit and sha256 here and in tools/guards/patterns.py (VENDORED).
+tests/mocks/test_vendored_specs.py pins both.
+
+File: TMF642_Alarm_v5.0.1.oas.yaml
+Description: TMF642 Alarm Management v5.0.1 (OpenAPI 3)
+Source repository: https://github.com/tmforum-apis/TMF642_AlarmManagement
+Source path: TMF642_Alarm_v5.0.1.oas.yaml
+Source commit: 1dcbfa183c4674678853ba02ecd3178ba534e527
+sha256: 821c35c1783a2eedf191556eef983c9cccd3af3c274199efda537da2dafa46ca
+Licence: Apache-2.0
+
+File: TMF621-Trouble_Ticket-v5.0.1.oas.yaml
+Description: TMF621 Trouble Ticket v5.0.1 (OpenAPI 3)
+Source repository: https://github.com/tmforum-apis/TMF621_TroubleTicket
+Source path: TMF621-Trouble_Ticket-v5.0.1.oas.yaml
+Source commit: cd24d2357e28501b4ab0def951150639443c0058
+sha256: dd3d242c643d132833c9a883c562bb56401ad3ef9e79c942a1f987e950be5017
+Licence: Apache-2.0
+
+File: TMF628-Performance-v4.0.0.swagger.json
+Description: TMF628 Performance Management v4.0.0 (Swagger 2.0; the source repository has no v5)
+Source repository: https://github.com/tmforum-apis/TMF628_Performance
+Source path: TMF628-Performance-v4.0.0.swagger.json
+Source commit: f958e5c2831aa61286e9356282cf451b16e7a5d2
+sha256: d37ffc0428da21b2797c12cc61e91387e6b790cc793974c1aac4cf5175fd70d8
+Licence: Apache-2.0
+
+File: TMF639-Resource_Inventory_Management-v5.0.0.oas.yaml
+Description: TMF639 Resource Inventory Management v5.0.0 (OpenAPI 3)
+Source repository: https://github.com/tmforum-apis/TMF639_ResourceInventory
+Source path: TMF639-Resource_Inventory_Management-v5.0.0.oas.yaml
+Source commit: 2693a854940de3c6e15b1aade24f981d94b75d3a
+sha256: 60f1bd928326d8cf50bbfe6f6fada952005588c2598f63d72ae8c07d2048b881
+Licence: Apache-2.0

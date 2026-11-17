@@ -121,7 +121,12 @@ SELF_EXCLUDED = frozenset({"f2-closed-loop/tests/test_public_tree.py"})
 # shapes above. Only the private-term check runs on them, and only while the
 # content matches the pinned hash; any other content gets every check. Keep
 # this list minimal.
-VENDORED: dict = {}
+VENDORED: dict = {
+    "f2-closed-loop/vendor/tmf/TMF642_Alarm_v5.0.1.oas.yaml": "821c35c1783a2eedf191556eef983c9cccd3af3c274199efda537da2dafa46ca",
+    "f2-closed-loop/vendor/tmf/TMF621-Trouble_Ticket-v5.0.1.oas.yaml": "dd3d242c643d132833c9a883c562bb56401ad3ef9e79c942a1f987e950be5017",
+    "f2-closed-loop/vendor/tmf/TMF628-Performance-v4.0.0.swagger.json": "d37ffc0428da21b2797c12cc61e91387e6b790cc793974c1aac4cf5175fd70d8",
+    "f2-closed-loop/vendor/tmf/TMF639-Resource_Inventory_Management-v5.0.0.oas.yaml": "60f1bd928326d8cf50bbfe6f6fada952005588c2598f63d72ae8c07d2048b881",
+}
 
 
 def is_vendored(name: str, data: Union[bytes, str]) -> bool:

@@ -11,4 +11,11 @@ Licences
   International (CC BY 4.0), see LICENSE-docs.
 
 Third-party material
-(none yet)
+- TM Forum Open API specifications (TMF642 Alarm Management v5.0.1, TMF621
+  Trouble Ticket v5.0.1, TMF628 Performance Management v4.0.0, TMF639 Resource
+  Inventory Management v5.0.0), copied byte for byte from the tmforum-apis
+  GitHub repositories under the Apache License 2.0. Files, source commits, and
+  SHA-256 hashes: f2-closed-loop/vendor/tmf/PROVENANCE.txt.
+- The ticket mock is adapted from an earlier mock by the same author,
+  relicensed under Apache-2.0 (f2-closed-loop/services/mocks/tmf621.py and
+  f2-closed-loop/tests/mocks/test_tmf621.py).
