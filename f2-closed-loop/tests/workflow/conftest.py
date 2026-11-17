@@ -1,0 +1,220 @@
+"""Workflow test helpers: playbook runs, a live inbox, and a fake Decision endpoint.
+
+This folder has no __init__.py on purpose (same rule as tests/mocks): a
+tests/workflow package would collide with the f2-closed-loop/workflow folder
+once "." is on sys.path.
+
+The core-version fixture is autouse: when F2_EXPECT_ANSIBLE_CORE is set (make
+f2-test-cores sets it per run), the session asserts that the ansible-core the
+tests import and the ansible-playbook they launch are that exact version.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import copy
+import json
+import math
+import os
+import shutil
+import socket
+import subprocess
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+import ansible_runner
+import pytest
+import uvicorn
+import yaml
+from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.responses import JSONResponse
+from starlette.routing import Route
+
+from wf_support import (
+    ANSIBLE_DIR,
+    GATE_SCHEMA,
+    LABEL_PROBS,
+    POLICY_FILE,
+    SAMPLE_REQUEST,
+    STAGE_REGISTER_FILE,
+    TAPE_SET_VERSION,
+    chat_from_probs,
+    serve_app,
+)
+
+# ---------------------------------------------------------------- core version
+
+
+@pytest.fixture(scope="session", autouse=True)
+def assert_ansible_core_version():
+    expected = os.environ.get("F2_EXPECT_ANSIBLE_CORE", "").strip()
+    if not expected:
+        yield None
+        return
+    from ansible.release import __version__ as loaded
+
+    assert loaded == expected, f"imported ansible-core {loaded}, expected {expected}"
+    out = subprocess.run(["ansible-playbook", "--version"], capture_output=True, text=True, check=True).stdout
+    first = out.splitlines()[0]
+    assert f"[core {expected}]" in first, f"ansible-playbook reports {first!r}, expected core {expected}"
+    yield expected
+
+
+@pytest.fixture
+def label_body():
+    """label_body("ACT") -> chat body with that label at p 0.95."""
+
+    def _make(label: str) -> dict:
+        return chat_from_probs(LABEL_PROBS[label])
+
+    return _make
+
+
+class Inbox:
+    """The real inbox mock on a free port, loaded through its admin API."""
+
+    def __init__(self, url: str, admin_token: str):
+        self.url = url
+        self._admin = admin_token
+
+    def _call(self, method: str, path: str, body=None):
+        import urllib.request
+
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(
+            self.url + path,
+            data=data,
+            method=method,
+            headers={"Authorization": f"Bearer {self._admin}", "Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            return json.loads(resp.read() or b"null")
+
+    def load(self, labels=None, approvals=None, confirmations=None):
+        return self._call(
+            "POST",
+            "/admin/load",
+            {"labels": labels or {}, "approvals": approvals or {}, "confirmations": confirmations or {}},
+        )
+
+
+@pytest.fixture
+def inbox(tokens):
+    from mocks import inbox as inbox_mod
+
+    with serve_app(inbox_mod.create_app()) as url:
+        yield Inbox(url, tokens["F2_ADMIN_TOKEN"])
+
+
+class FakeDecision:
+    """An OpenAI-compatible /v1/chat/completions stand-in that records requests."""
+
+    def __init__(self):
+        self.requests: list = []
+        self.status = 200
+        self.body: dict = {}
+        self.delay_s = 0.0
+
+    def app(self):
+        async def completions(request: Request):
+            raw = await request.body()
+            self.requests.append(
+                {"path": request.url.path, "headers": dict(request.headers), "body": json.loads(raw or b"null")}
+            )
+            if self.delay_s:
+                import asyncio
+
+                await asyncio.sleep(self.delay_s)
+            if self.status != 200:
+                return JSONResponse({"error": {"message": "fake failure"}}, status_code=self.status)
+            return JSONResponse(self.body)
+
+        return Starlette(routes=[Route("/v1/chat/completions", completions, methods=["POST"])])
+
+
+@pytest.fixture
+def fake_decision():
+    fake = FakeDecision()
+    with serve_app(fake.app()) as url:
+        fake.url = url
+        yield fake
+
+
+# ---------------------------------------------------------------- playbook runs
+
+
+def stage_register_at(stage: str) -> dict:
+    reg = yaml.safe_load(STAGE_REGISTER_FILE.read_text(encoding="utf-8"))
+    for entry in reg.values():
+        entry["stage"] = stage
+    return reg
+
+
+@pytest.fixture
+def sample_request():
+    return copy.deepcopy(SAMPLE_REQUEST)
+
+
+@pytest.fixture
+def gate_vars(inbox):
+    """Extra vars the runner passes every job (recorded mode, every class at act)."""
+
+    def _make(request: dict, *, stage: str = "act", label_source: str = "recorded", decision_endpoint: str = "", **extra) -> dict:
+        ev = {
+            "action_request": request,
+            "use_case": "f2",
+            "policy_file": POLICY_FILE,
+            "stage_register": stage_register_at(stage),
+            "gate_schema_path": str(GATE_SCHEMA),
+            "label_source": label_source,
+            "inbox_url": inbox.url,
+            "decision_endpoint": decision_endpoint,
+            "decision_model": "otel-decision@0123456789abcdef",
+            "decision_timeout_s": 5,
+            "tape_set_version": TAPE_SET_VERSION,
+        }
+        ev.update(extra)
+        return ev
+
+    return _make
+
+
+class PlaybookResult:
+    def __init__(self, rc: int, status: str, artifacts: dict, stdout: str):
+        self.rc = rc
+        self.status = status
+        self.artifacts = artifacts
+        self.stdout = stdout
+
+
+@pytest.fixture
+def run_playbook(tokens, tmp_path):
+    """run_playbook(playbook, extravars, project_dir=ANSIBLE_DIR) -> PlaybookResult."""
+
+    def _run(playbook: str, extravars: dict, project_dir: Path = ANSIBLE_DIR, envvars: dict | None = None) -> PlaybookResult:
+        pdd = tempfile.mkdtemp(prefix="pdd-", dir=tmp_path)
+        env = dict(tokens)
+        env.update(envvars or {})
+        try:
+            r = ansible_runner.run(
+                private_data_dir=pdd,
+                project_dir=str(project_dir),
+                playbook=playbook,
+                extravars=extravars,
+                envvars=env,
+                quiet=True,
+                runner_mode="subprocess",
+            )
+            artifacts = {}
+            for ev in r.events:
+                if ev.get("event") == "playbook_on_stats":
+                    artifacts = ev.get("event_data", {}).get("artifact_data", {}) or {}
+            stdout = r.stdout.read() if r.stdout else ""
+            return PlaybookResult(r.rc, r.status, artifacts, stdout)
+        finally:
+            shutil.rmtree(pdd, ignore_errors=True)
+
+    return _run
