@@ -1,0 +1,7 @@
+---
+# Collections the job playbooks need besides the in-tree telco_blueprints.f2_gate.
+# `make f2-collections` installs them next to the playbooks, as an AAP project
+# sync does from this file. The installed copy is not committed.
+collections:
+  - name: ansible.utils
+    version: "6.1.1"

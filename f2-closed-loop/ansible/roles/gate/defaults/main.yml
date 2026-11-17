@@ -1,0 +1,14 @@
+---
+use_case: f2
+policy_file: policy/noc-gate-policy-1.yml
+gate_schema_path: "{{ playbook_dir }}/../vendor/decision-gate.schema.json"
+stage_register: {}
+label_source: recorded
+inbox_url: http://127.0.0.1:8720
+decision_endpoint: ""
+decision_model: ""
+decision_timeout_s: 10
+tape_set_version: unknown
+# Question asked of the Decision slot. Recorded labels must be produced with
+# the same question, so the State text and the prompt stay byte-identical.
+gate_question: "Which gate label fits the proposed step, given the evidence?"

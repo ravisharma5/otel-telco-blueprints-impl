@@ -1,0 +1,19 @@
+---
+# Fail-closed STOP with no gate decision. The workflow routes STOP to no
+# change, and the audit job writes a rejection record from gate_rejection.
+- name: Record the rejection
+  ansible.builtin.set_fact:
+    gate_rejection: "{{ {'reason': gate_reject_reason | trim, 'request_id': gate_request_id | default(none)} }}"
+
+- name: Publish STOP to downstream workflow nodes
+  ansible.builtin.set_stats:
+    data:
+      gate_decision: null
+      gate_outcome: STOP
+      gate_rejection: "{{ gate_rejection }}"
+      label_mass: null
+      required_approver: null
+    per_host: false
+
+- name: End the gate job (successfully) after a fail-closed STOP
+  ansible.builtin.meta: end_play

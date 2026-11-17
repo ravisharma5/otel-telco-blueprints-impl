@@ -1,0 +1,50 @@
+---
+argument_specs:
+  main:
+    short_description: Gate one action request
+    description:
+      - Validates the request, reads the Decision label from the configured
+        source, and publishes the gate decision with set_stats.
+      - Every input the agent controls is optional here on purpose. A missing
+        or malformed request must end as a fail-closed STOP, not as an
+        argument error.
+    options:
+      action_request:
+        type: raw
+        required: false
+        description: The untrusted action request from the agent.
+      use_case:
+        type: str
+        default: f2
+      policy_file:
+        type: str
+        default: policy/noc-gate-policy-1.yml
+        description: Gate policy, relative to the project root or absolute.
+      gate_schema_path:
+        type: str
+        description: Path to the vendored decision gate schema.
+      stage_register:
+        type: dict
+        default: {}
+        description: Current runtime stage register, keyed use_case/risk_class.
+      label_source:
+        type: str
+        choices: [recorded, endpoint]
+        default: recorded
+      inbox_url:
+        type: str
+        default: http://127.0.0.1:8720
+      decision_endpoint:
+        type: str
+        default: ""
+      decision_model:
+        type: str
+        default: ""
+      decision_timeout_s:
+        type: int
+        default: 10
+      tape_set_version:
+        type: str
+        default: unknown
+      gate_question:
+        type: str
