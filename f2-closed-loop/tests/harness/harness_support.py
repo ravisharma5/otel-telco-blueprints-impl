@@ -2,7 +2,7 @@
 
 A uniquely named module (no test imports conftest). This folder has no
 __init__.py on purpose: a tests/harness package would shadow the
-services/harness package the tests import (the 08-03 rule).
+services/harness package the tests import.
 """
 
 from __future__ import annotations
@@ -33,8 +33,8 @@ def smoke_tapes() -> list[str]:
     return [line.strip() for line in SMOKE_FILE.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-def without_keys(obj, keys=("ts", "seconds", "received_at")):
-    """A deep copy with volatile keys removed at every level."""
+def without_keys(obj, keys=("ts", "seconds", "received_at", "session_id")):
+    """A deep copy with volatile keys (wall-clock times, random MCP session ids) removed at every level."""
     if isinstance(obj, dict):
         return {k: without_keys(v, keys) for k, v in obj.items() if k not in keys}
     if isinstance(obj, list):
