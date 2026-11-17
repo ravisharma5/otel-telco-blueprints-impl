@@ -34,6 +34,7 @@ package = false
 testpaths = ["tests"]
 pythonpath = ["services", "."]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 markers = [
     "stack: needs the in-process stack (mocks, gateway, MCP servers, runner)",
     "slow: full tape replay",

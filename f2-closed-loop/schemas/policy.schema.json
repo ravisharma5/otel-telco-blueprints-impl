@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://otel-telco-blueprints.invalid/f2/schemas/policy.schema.json",
+  "title": "F2 gate policy",
+  "description": "Operator policy the gate applies: letter map, ceilings, approvers, approved playbooks, REVIEW band semantics, and named threshold parameters. Every parameter is pending operator SME sign-off: values configure a run and are not recommendations.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "policy_version", "letter_map", "class_ceilings", "stage_ceilings", "approvers",
+    "approved_playbooks", "review_band_semantics", "parameters"
+  ],
+  "properties": {
+    "policy_version": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "letter_map": {
+      "description": "Decision letter to gate label.",
+      "const": { "A": "LOOK", "B": "NOTIFY", "C": "REVIEW", "D": "ACT", "E": "STOP" }
+    },
+    "class_ceilings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["read", "notify", "write_low", "write_high"],
+      "properties": {
+        "read": { "$ref": "#/$defs/label" },
+        "notify": { "$ref": "#/$defs/label" },
+        "write_low": { "$ref": "#/$defs/label" },
+        "write_high": { "$ref": "#/$defs/label" }
+      }
+    },
+    "stage_ceilings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["shadow", "assist", "recommend", "act"],
+      "properties": {
+        "shadow": { "$ref": "#/$defs/label" },
+        "assist": { "$ref": "#/$defs/label" },
+        "recommend": { "$ref": "#/$defs/label" },
+        "act": { "$ref": "#/$defs/label" }
+      }
+    },
+    "approvers": {
+      "type": "object",
+      "description": "Approver role per risk class, never a named person; null means no approval step.",
+      "additionalProperties": false,
+      "required": ["notify", "write_low", "write_high"],
+      "properties": {
+        "notify": { "type": ["string", "null"] },
+        "write_low": { "type": ["string", "null"] },
+        "write_high": { "type": "string", "minLength": 1 }
+      }
+    },
+    "approved_playbooks": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "pattern": "^pb-[a-z0-9]+(-[a-z0-9]+)*$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["risk_class", "params"],
+        "properties": {
+          "risk_class": { "enum": ["write_low", "write_high"] },
+          "params": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" }
+          }
+        }
+      }
+    },
+    "review_band_semantics": {
+      "description": "lower-to-review: an ACT outcome whose ACT probability is below min_act_probability becomes REVIEW. review_band_low marks the lower edge of the band shown for calibration and human review load; it changes no outcome. No outcome ever rises above the model label or the ceiling.",
+      "const": "lower-to-review"
+    },
+    "parameters": {
+      "type": "object",
+      "required": [
+        "label_mass_floor", "min_act_probability", "review_band_low",
+        "probability_sum_tolerance", "false_act_budget", "min_no_write_share"
+      ],
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_]*$" },
+      "additionalProperties": { "$ref": "#/$defs/parameter" }
+    }
+  },
+  "$defs": {
+    "label": { "enum": ["LOOK", "NOTIFY", "REVIEW", "ACT", "STOP"] },
+    "parameter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "owner_role", "status"],
+      "properties": {
+        "value": { "type": "number", "minimum": 0, "maximum": 1 },
+        "owner_role": { "enum": ["risk owner", "platform team", "SME", "business owner", "model owner"] },
+        "status": { "const": "pending operator SME sign-off" }
+      }
+    }
+  }
+}
