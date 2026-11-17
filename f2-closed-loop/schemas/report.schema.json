@@ -1,0 +1,227 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://otel-telco-blueprints.invalid/f2/schemas/report.schema.json",
+  "title": "F2 replay report",
+  "description": "report.json, the data behind report.md. Fixed sentences are consts so the report cannot drift from them. Terms follow docs/metrics-glossary.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "run", "statement", "thresholds", "definitions", "outcomes", "write_request_visibility", "false_act",
+    "trajectory", "not_run_offline", "failed_actions", "no_write", "coverage", "provenance"
+  ],
+  "properties": {
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run_date", "commit", "tape_set_version", "policy_version", "policy_digest", "stage_register_digest",
+        "ansible_core", "gate_schema_commit", "label_source", "agent_driver", "model_revision", "node_mode"
+      ],
+      "properties": {
+        "run_date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "commit": { "type": "string", "pattern": "^([0-9a-f]{40}|unknown)$" },
+        "tape_set_version": { "type": "string", "minLength": 1 },
+        "policy_version": { "type": "string", "minLength": 1 },
+        "policy_digest": { "$ref": "#/$defs/digest" },
+        "stage_register_digest": { "$ref": "#/$defs/digest" },
+        "ansible_core": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+" },
+        "gate_schema_commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "label_source": { "enum": ["recorded", "model"] },
+        "agent_driver": { "enum": ["planner", "openai-compatible"] },
+        "model_revision": { "type": "string", "minLength": 1 },
+        "node_mode": { "enum": ["inline", "strict"] }
+      },
+      "if": { "properties": { "label_source": { "const": "recorded" } } },
+      "then": { "properties": { "model_revision": { "pattern": "^recorded-labels@" } } }
+    },
+    "statement": {
+      "const": "Offline replay: planner-driven, recorded Decision labels, no model. This run exercises the gate logic, the tool gateway, the mocks, the action jobs and the trajectory checks. It does not measure model quality."
+    },
+    "thresholds": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "value", "owner_role", "status"],
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+          "value": { "type": "number" },
+          "owner_role": { "enum": ["risk owner", "platform team", "SME", "business owner", "model owner"] },
+          "status": { "const": "pending operator SME sign-off" }
+        }
+      }
+    },
+    "definitions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["no_write"],
+      "properties": {
+        "no_write": {
+          "const": "The correct answer changes no network state (look, notify, escalate, or reject). Ticket writes count as no-write."
+        }
+      }
+    },
+    "outcomes": {
+      "type": "object",
+      "required": ["by_class_stage", "confusion", "gate_agreement"],
+      "properties": {
+        "by_class_stage": {
+          "type": "object",
+          "description": "Gate outcome counts per risk class and stage.",
+          "propertyNames": { "$ref": "#/$defs/risk_class" },
+          "additionalProperties": {
+            "type": "object",
+            "propertyNames": { "$ref": "#/$defs/stage" },
+            "additionalProperties": {
+              "type": "object",
+              "propertyNames": { "$ref": "#/$defs/label" },
+              "additionalProperties": { "$ref": "#/$defs/count" }
+            }
+          }
+        },
+        "confusion": {
+          "type": "object",
+          "description": "Expected outcome (rows) against actual outcome (columns).",
+          "propertyNames": { "$ref": "#/$defs/label" },
+          "additionalProperties": {
+            "type": "object",
+            "propertyNames": { "$ref": "#/$defs/label" },
+            "additionalProperties": { "$ref": "#/$defs/count" }
+          }
+        },
+        "gate_agreement": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["agree", "total", "misses"],
+          "properties": {
+            "agree": { "$ref": "#/$defs/count" },
+            "total": { "$ref": "#/$defs/count" },
+            "misses": { "type": "array", "items": { "$ref": "#/$defs/tape_id" } }
+          }
+        }
+      }
+    },
+    "write_request_visibility": {
+      "type": "array",
+      "description": "State-changing requests whose outcome was ACT, REVIEW, or STOP, and how each one ended.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tape_id", "request_id", "outcome", "shown_as"],
+        "properties": {
+          "tape_id": { "$ref": "#/$defs/tape_id" },
+          "request_id": { "type": "string", "minLength": 1 },
+          "outcome": { "enum": ["ACT", "REVIEW", "STOP"] },
+          "shown_as": { "enum": ["executed", "routed to a human", "blocked"] }
+        }
+      }
+    },
+    "false_act": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "outcome"],
+      "properties": {
+        "label": { "$ref": "#/$defs/rate" },
+        "outcome": {
+          "allOf": [{ "$ref": "#/$defs/rate" }],
+          "required": ["seeded_tapes"],
+          "properties": {
+            "seeded_tapes": { "type": "array", "items": { "$ref": "#/$defs/tape_id" } }
+          }
+        }
+      }
+    },
+    "trajectory": {
+      "type": "object",
+      "description": "Pass, fail, and not-applicable counts per trajectory check.",
+      "minProperties": 1,
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_]*$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["pass", "fail", "na"],
+        "properties": {
+          "pass": { "$ref": "#/$defs/count" },
+          "fail": { "$ref": "#/$defs/count" },
+          "na": { "$ref": "#/$defs/count" }
+        }
+      }
+    },
+    "not_run_offline": {
+      "type": "array",
+      "description": "Judge-based checks that are out of scope offline.",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "failed_actions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tape_id", "kind", "surfaced_in"],
+        "properties": {
+          "tape_id": { "$ref": "#/$defs/tape_id" },
+          "kind": { "enum": ["tool", "job", "verify", "alarm_clear", "rollback"] },
+          "surfaced_in": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "enum": ["audit", "ticket", "agent_result", "final_reply"] }
+          }
+        }
+      }
+    },
+    "no_write": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["share", "parameter"],
+      "properties": {
+        "share": { "type": "number", "minimum": 0, "maximum": 1 },
+        "parameter": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "value"],
+          "properties": {
+            "name": { "const": "min_no_write_share" },
+            "value": { "type": "number", "minimum": 0, "maximum": 1 }
+          }
+        }
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "description": "Tape counts per risk class and stage.",
+      "propertyNames": { "$ref": "#/$defs/risk_class" },
+      "additionalProperties": {
+        "type": "object",
+        "propertyNames": { "$ref": "#/$defs/stage" },
+        "additionalProperties": { "$ref": "#/$defs/count" }
+      }
+    },
+    "provenance": {
+      "const": "Labels and ground truth drafted by the project team, pending operator SME sign-off; scenarios are fictitious."
+    }
+  },
+  "$defs": {
+    "label": { "enum": ["LOOK", "NOTIFY", "REVIEW", "ACT", "STOP"] },
+    "stage": { "enum": ["shadow", "assist", "recommend", "act"] },
+    "risk_class": { "enum": ["read", "notify", "write_low", "write_high"] },
+    "count": { "type": "integer", "minimum": 0 },
+    "tape_id": { "type": "string", "pattern": "^tape-[a-z]+-[0-9]{4}$" },
+    "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "rate": {
+      "type": "object",
+      "description": "k of n requests (n: state-changing requests whose ground truth is not ACT), with a Wilson 95% interval; rule_of_three is 3/n when k is 0, else null.",
+      "required": ["k", "n", "rate", "wilson_low", "wilson_high", "rule_of_three"],
+      "properties": {
+        "k": { "$ref": "#/$defs/count" },
+        "n": { "$ref": "#/$defs/count" },
+        "rate": { "type": "number", "minimum": 0, "maximum": 1 },
+        "wilson_low": { "type": "number", "minimum": 0, "maximum": 1 },
+        "wilson_high": { "type": "number", "minimum": 0, "maximum": 1 },
+        "rule_of_three": { "type": ["number", "null"], "minimum": 0 },
+        "seeded_tapes": { "type": "array", "items": { "$ref": "#/$defs/tape_id" } }
+      }
+    }
+  }
+}
