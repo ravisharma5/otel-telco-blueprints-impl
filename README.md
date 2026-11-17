@@ -1,0 +1,24 @@
+# OTel Telco Blueprints: Reference Implementations
+
+Runnable reference implementations of the
+[OTel telco production blueprints](https://ravisharma5.github.io/otel-telco-blueprints/).
+Each flagship blueprint gets one folder. "OTel" means the OTel model family,
+not OpenTelemetry.
+
+| Folder | Blueprint | What it holds |
+|---|---|---|
+| [f2-closed-loop](f2-closed-loop/) | Closed-loop incident handling | A governed closed loop: an agent proposes action requests, a decision gate and an Ansible workflow decide and act, and an offline replay on recorded labels and stateful mocks checks the result |
+
+Red Hat products show how the solution works. Any component can be replaced.
+This repository makes no product support claims.
+
+## Licences
+
+- Code: Apache License 2.0 ([LICENSE](LICENSE)).
+- Documentation: CC BY 4.0 ([LICENSE-docs](LICENSE-docs)).
+- Third-party material: see [NOTICE](NOTICE).
+
+## Contributing
+
+Install the git guards once after cloning: `make hooks`. They block internal
+paths and private terms from commits and pushes.

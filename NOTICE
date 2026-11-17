@@ -1,0 +1,14 @@
+OTel Telco Production Blueprints: Reference Implementations
+
+This repository holds reference implementations of the OTel telco blueprints
+(https://ravisharma5.github.io/otel-telco-blueprints/). "OTel" means the OTel
+model family, not OpenTelemetry.
+
+Licences
+- Code (Python, Ansible, schemas, configuration, tests): Apache License 2.0,
+  see LICENSE.
+- Documentation (Markdown pages and reports): Creative Commons Attribution 4.0
+  International (CC BY 4.0), see LICENSE-docs.
+
+Third-party material
+(none yet)
