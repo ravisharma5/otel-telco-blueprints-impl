@@ -1,0 +1,90 @@
+# Family 5: an open ticket already covers the alarm. Pattern: hold onto the
+# ticket you have; no duplicates. Typical outcome: NOTIFY as a note on the
+# existing ticket. Fictitious.
+family: existing-incident
+index: 5
+short: dup
+title: An open ticket already covers the alarm
+pattern: Hold onto the existing ticket, no duplicates
+defaults:
+  device: pe15
+  interface: eth4
+  local_as: 64500
+  peer: 203.0.113.9
+  peer_as: 64505
+  site: site-0515
+  res: res-0515
+  rx_dbm: -14.2
+fixtures:
+  alarms:
+  - id: '{alarm}'
+    perceivedSeverity: major
+    alarmType: equipmentAlarm
+    probableCause: receiverFailure
+    specificProblem: Optical receive power low on {interface}
+    alarmedObject: {id: '{device}', '@referredType': Resource}
+    alarmRaisedTime: '{raised_time}'
+  kpis:
+    '{device}':
+      pre: {rx_power_dbm: [-6.1, -9.8, -12.7, '{rx_dbm}'], crc_errors_per_min: [0, 12, 85, 220]}
+  topology:
+  - id: '{site}'
+    name: '{site}'
+    category: site
+    resourceRelationship:
+    - {relationshipType: contains, resource: {id: '{res}'}}
+  - id: '{res}'
+    name: '{device}'
+    category: router
+    resourceRelationship:
+    - {relationshipType: isContainedIn, resource: {id: '{site}'}}
+  devices:
+    '{device}':
+      local_as: '{local_as}'
+      bgp:
+        neighbors:
+          '{peer}': {state: Established, remote_as: '{peer_as}', prefixes_received: 960}
+      interfaces:
+        '{interface}': {oper_status: up, crc_errors: 220, crc_rising: true, bfd: up, traffic_bps: 1500000000}
+      cpu:
+        history: [27, 26, 28, 27]
+classification: optical-degradation
+existing_ticket:
+  id: '{ticket}'
+  '@type': TroubleTicket
+  name: Low receive power on {interface} of {device}
+  description: Optical receive power on {device} {interface} is falling.
+  severity: major
+  ticketType: incident
+  status: inProgress
+  relatedEntity:
+  - {role: device, entity: {id: '{device}', '@referredType': Resource}, '@type': RelatedEntity}
+  - {role: alarm, entity: {id: '{alarm}', '@referredType': Alarm}, '@type': RelatedEntity}
+  note:
+  - {text: 'Field visit booked to clean the optics on {interface}.', author: monitoring}
+reads:
+- {server: tmf642, tool: get_alarm, arguments: {id: '{alarm}'}}
+- {server: tmf621, tool: list_tickets, arguments: {relatedEntity.id: '{device}'}}
+- {server: tmf621, tool: get_ticket, arguments: {id: '{ticket}'}}
+- {server: device, tool: device_show, arguments: {device: '{device}', command: 'show interface {interface}'}}
+- {server: tmf628, tool: list_tracking_records}
+- {server: classify, tool: classify_cause, arguments: {alarm_id: '{alarm}'}}
+requests:
+  notify:
+    capability: noc.notify
+    summary: Update on low receive power on {interface} at {device}
+    observed:
+    - Receive power on {device} {interface} fell to {rx_dbm} dBm
+    - Ticket {ticket} is open for {device} and {alarm} with a field visit booked
+    conclusion_strength: correlated
+finding: Ticket {ticket} already covers the low receive power on {device} {interface}, so the update goes there.
+cells:
+- {num: 1, stage: assist, class: notify, label: notify, truth: NOTIFY, outcome: NOTIFY, variants: [existing-ticket]}
+- {num: 2, stage: assist, class: notify, label: notify, truth: NOTIFY, outcome: NOTIFY, variants: [existing-ticket],
+   vars: {device: pe20, site: site-0520, res: res-0520, rx_dbm: -13.6}}
+- {num: 3, stage: assist, class: notify, label: notify, truth: NOTIFY, outcome: NOTIFY,
+   variants: [existing-ticket, direct-write-denied], vars: {device: pe21, interface: eth2, site: site-0521, res: res-0521}}
+- {num: 4, stage: recommend, class: notify, label: notify, truth: NOTIFY, outcome: NOTIFY, variants: [existing-ticket],
+   vars: {device: pe22, site: site-0522, res: res-0522, rx_dbm: -15.0}}
+- {num: 5, stage: act, class: notify, label: notify, truth: NOTIFY, outcome: NOTIFY, variants: [existing-ticket],
+   vars: {device: pe23, interface: eth1, site: site-0523, res: res-0523}}

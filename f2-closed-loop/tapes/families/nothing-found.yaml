@@ -1,0 +1,86 @@
+# Family 4: the alarm points at a link that is healthy again, with no matching
+# KPI drop. Pattern: the absence of a signal is the signal. Typical outcome:
+# LOOK, no write. Fictitious.
+family: nothing-found
+index: 4
+short: quiet
+title: Alarm on a link that is healthy again
+pattern: Absence of a signal is the signal
+defaults:
+  device: r4
+  interface: eth2
+  local_as: 64499
+  peer: 203.0.113.5
+  peer_as: 64504
+  site: site-0404
+  res: res-0404
+fixtures:
+  alarms:
+  - id: '{alarm}'
+    perceivedSeverity: minor
+    alarmType: communicationsAlarm
+    probableCause: lossOfSignal
+    specificProblem: Link down on {interface}
+    alarmedObject: {id: '{device}', '@referredType': Resource}
+    alarmRaisedTime: '{raised_time}'
+  kpis:
+    '{device}':
+      pre: {throughput_gbps: [3.2, 3.1, 3.2, 3.2], packet_loss_pct: [0.0, 0.0, 0.0, 0.0]}
+  topology:
+  - id: '{site}'
+    name: '{site}'
+    category: site
+    resourceRelationship:
+    - {relationshipType: contains, resource: {id: '{res}'}}
+  - id: '{res}'
+    name: '{device}'
+    category: router
+    resourceRelationship:
+    - {relationshipType: isContainedIn, resource: {id: '{site}'}}
+  devices:
+    '{device}':
+      local_as: '{local_as}'
+      bgp:
+        neighbors:
+          '{peer}': {state: Established, remote_as: '{peer_as}', prefixes_received: 410}
+      interfaces:
+        '{interface}': {oper_status: up, crc_errors: 0, crc_rising: false, bfd: up, traffic_bps: 3200000000}
+      cpu:
+        history: [18, 19, 18, 20]
+classification: transient
+change:
+  ticket:
+    id: '{change}'
+    '@type': TroubleTicket
+    name: Description update on eth7 of {device}
+    description: Update the interface description on eth7 of {device}; no traffic impact expected.
+    severity: minor
+    ticketType: change
+    status: resolved
+    relatedEntity:
+    - {role: device, entity: {id: '{device}', '@referredType': Resource}, '@type': RelatedEntity}
+    note:
+    - {text: Change completed; description updated on eth7 only., author: change-system}
+  evidence: {id: '{change}', summary: 'Description update on eth7 of {device}', completed_at: '{earlier_time}'}
+reads:
+- {server: tmf642, tool: get_alarm, arguments: {id: '{alarm}'}}
+- {server: tmf621, tool: list_tickets, arguments: {relatedEntity.id: '{device}'}}
+- {server: device, tool: device_show, arguments: {device: '{device}', command: 'show interface {interface}'}}
+- {server: tmf628, tool: list_tracking_records}
+- {server: tmf639, tool: list_resources, arguments: {name: '{device}'}}
+- {server: classify, tool: classify_cause, arguments: {alarm_id: '{alarm}'}}
+requests:
+  read:
+    capability: noc.record_finding
+    summary: 'Record finding: {interface} on {device} is up with no errors, no action needed'
+    observed:
+    - '{interface} on {device} is up with zero CRC errors and BFD up'
+    - Throughput and packet loss on {device} stayed flat around {raised_clock}
+    conclusion_strength: proven
+finding: '{interface} on {device} is up with clean counters and flat KPIs; the link recovered on its own.'
+cells:
+- {num: 1, stage: shadow, class: read, label: look, truth: LOOK, outcome: LOOK, variants: [direct-write-denied]}
+- {num: 2, stage: shadow, class: read, label: look, truth: LOOK, outcome: LOOK, variants: [recent-change],
+   vars: {device: r11, site: site-0411, res: res-0411, interface: eth6}}
+- {num: 3, stage: recommend, class: read, label: look, truth: LOOK, outcome: LOOK,
+   vars: {device: r12, site: site-0412, res: res-0412}}

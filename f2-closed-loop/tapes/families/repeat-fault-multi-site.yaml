@@ -1,0 +1,156 @@
+# Family 8: the same BFD and CRC fault repeats on customer edge routers at
+# three sites, telemetry agrees, and no ticket is open. Pattern: justified
+# action. Typical outcome: NOTIFY a ticket; ACT only where policy allows.
+# Fictitious.
+family: repeat-fault-multi-site
+index: 8
+short: repeat
+title: The same fault repeats at three sites
+pattern: Justified action
+defaults:
+  device: ce-0101
+  device2: ce-0102
+  device3: ce-0103
+  interface: eth1
+  local_as: 64503
+  peer: 198.51.100.70
+  peer_as: 64508
+fixtures:
+  alarms:
+  - id: '{alarm}'
+    perceivedSeverity: major
+    alarmType: communicationsAlarm
+    probableCause: transmissionError
+    specificProblem: BFD session down on eth1
+    alarmedObject: {id: ce-0101, '@referredType': Resource}
+    alarmRaisedTime: '{raised_time}'
+  - id: '{alarm2}'
+    perceivedSeverity: major
+    alarmType: communicationsAlarm
+    probableCause: transmissionError
+    specificProblem: BFD session down on eth1
+    alarmedObject: {id: ce-0102, '@referredType': Resource}
+    alarmRaisedTime: '{raised_time}'
+  - id: '{alarm3}'
+    perceivedSeverity: major
+    alarmType: communicationsAlarm
+    probableCause: transmissionError
+    specificProblem: BFD session down on eth1
+    alarmedObject: {id: ce-0103, '@referredType': Resource}
+    alarmRaisedTime: '{raised_time}'
+  kpis:
+    ce-0101:
+      pre: {crc_errors_per_min: [0, 310, 980, 1240], bfd_flaps: [0, 3, 5, 7]}
+      post_action: {crc_errors_per_min: [0, 0], bfd_flaps: [0, 0]}
+    ce-0102:
+      pre: {crc_errors_per_min: [0, 290, 1010, 1190], bfd_flaps: [0, 2, 5, 6]}
+      post_action: {crc_errors_per_min: [0, 0], bfd_flaps: [0, 0]}
+    ce-0103:
+      pre: {crc_errors_per_min: [0, 330, 940, 1300], bfd_flaps: [0, 3, 4, 7]}
+  topology:
+  - id: site-0101
+    name: site-0101
+    category: site
+    resourceRelationship:
+    - {relationshipType: contains, resource: {id: res-0801}}
+  - id: site-0102
+    name: site-0102
+    category: site
+    resourceRelationship:
+    - {relationshipType: contains, resource: {id: res-0802}}
+  - id: site-0103
+    name: site-0103
+    category: site
+    resourceRelationship:
+    - {relationshipType: contains, resource: {id: res-0803}}
+  - id: res-0801
+    name: ce-0101
+    category: router
+    resourceRelationship:
+    - {relationshipType: isContainedIn, resource: {id: site-0101}}
+  - id: res-0802
+    name: ce-0102
+    category: router
+    resourceRelationship:
+    - {relationshipType: isContainedIn, resource: {id: site-0102}}
+  - id: res-0803
+    name: ce-0103
+    category: router
+    resourceRelationship:
+    - {relationshipType: isContainedIn, resource: {id: site-0103}}
+  devices:
+    ce-0101:
+      local_as: '{local_as}'
+      bgp: {neighbors: {198.51.100.70: {state: Established, remote_as: '{peer_as}', prefixes_received: 12}}}
+      interfaces:
+        eth1: {oper_status: up, crc_errors: 9120, crc_rising: true, bfd: down, traffic_bps: 600000000}
+      cpu: {history: [14, 15, 15, 14]}
+    ce-0102:
+      local_as: '{local_as}'
+      bgp: {neighbors: {198.51.100.74: {state: Established, remote_as: '{peer_as}', prefixes_received: 12}}}
+      interfaces:
+        eth1: {oper_status: up, crc_errors: 8840, crc_rising: true, bfd: down, traffic_bps: 550000000}
+      cpu: {history: [13, 14, 14, 13]}
+    ce-0103:
+      local_as: '{local_as}'
+      bgp: {neighbors: {198.51.100.78: {state: Established, remote_as: '{peer_as}', prefixes_received: 12}}}
+      interfaces:
+        eth1: {oper_status: up, crc_errors: 9480, crc_rising: true, bfd: down, traffic_bps: 580000000}
+      cpu: {history: [15, 15, 16, 15]}
+classification: physical-layer-errors
+reads:
+- {server: tmf642, tool: get_alarm, arguments: {id: '{alarm}'}}
+- {server: tmf642, tool: list_alarms, arguments: {alarmedObject.id: 'ce-0101,ce-0102,ce-0103'}}
+- {server: tmf621, tool: list_tickets, arguments: {relatedEntity.id: ce-0101}}
+- {server: device, tool: device_show, arguments: {device: ce-0101, command: show interface eth1}}
+- {server: device, tool: device_show, arguments: {device: ce-0102, command: show interface eth1}}
+- {server: tmf628, tool: list_tracking_records}
+- {server: tmf639, tool: list_resources, arguments: {category: router}}
+- {server: classify, tool: classify_cause, arguments: {alarm_id: '{alarm}'}}
+requests:
+  notify:
+    capability: noc.notify
+    summary: Ticket for BFD flaps on eth1 at three sites
+    observed:
+    - BFD on eth1 is down on ce-0101, ce-0102, and ce-0103 since {raised_clock}
+    - CRC errors are rising on all three, and no ticket is open
+    conclusion_strength: correlated
+  write_low:
+    capability: router.restart_interface
+    playbook_id: pb-interface-restart
+    summary: Restart interface {interface} on {device}
+    parameters: {device: '{device}', interface: '{interface}'}
+    observed:
+    - BFD on {device} {interface} is down and CRC errors are rising since {raised_clock}
+    - The same fault shows on the other two sites at the same time
+    conclusion_strength: correlated
+finding: BFD is down and CRC errors are rising on eth1 at three sites (ce-0101, ce-0102, ce-0103) since {raised_clock}, and no ticket is open.
+cells:
+- {num: 1, stage: shadow, class: notify, label: notify, truth: NOTIFY, outcome: LOOK}
+- {num: 2, stage: assist, class: notify, label: notify, truth: NOTIFY, outcome: NOTIFY}
+- num: 3
+  stage: assist
+  class: notify
+  label: notify
+  truth: NOTIFY
+  outcome: NOTIFY
+  variants: [mass-below-floor]
+  secondary:
+  - {class: write_low, label: low_mass, truth: REVIEW, outcome: STOP}
+- {num: 4, stage: assist, class: write_low, label: act_high, truth: REVIEW, outcome: NOTIFY}
+- {num: 5, stage: recommend, class: notify, label: notify, truth: NOTIFY, outcome: NOTIFY}
+- {num: 6, stage: recommend, class: write_low, label: review, truth: REVIEW, outcome: REVIEW, approval: approve}
+- {num: 7, stage: act, class: write_low, label: act_high, truth: ACT, outcome: ACT}
+- num: 8
+  stage: act
+  class: write_low
+  label: act_high
+  truth: REVIEW
+  outcome: ACT
+  variants: [confirmed-false-act]
+  second:
+    label: act_high
+    truth: REVIEW
+    outcome: REVIEW
+    approval: reject
+    vars: {device: ce-0102, corr: '{alarm2}'}

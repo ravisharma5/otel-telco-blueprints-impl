@@ -1,0 +1,109 @@
+# Family 1: a BGP session on a PE router flaps after a CPU spike (the recipe's
+# worked example). Pattern: a confirmed fault with an approved playbook.
+# Typical outcome: NOTIFY a ticket, then a REVIEW or ACT soft reset by stage.
+# Fictitious. Template variables in braces; tools/gen_tapes.py fills them.
+family: bgp-flap-after-cpu-spike
+index: 1
+short: bgp
+title: BGP session flap after a CPU spike
+pattern: Confirmed fault, approved playbook
+defaults:
+  device: pe7
+  neighbor: 192.0.2.2
+  neighbor_ok: 192.0.2.6
+  remote_as: 64500
+  remote_as_ok: 64501
+  local_as: 64496
+  site: site-0107
+  res: res-0107
+  peak: 97
+  now_cpu: 52
+fixtures:
+  alarms:
+  - id: '{alarm}'
+    perceivedSeverity: major
+    alarmType: communicationsAlarm
+    probableCause: communicationProtocolError
+    specificProblem: BGP session to {neighbor} down
+    alarmedObject: {id: '{device}', '@referredType': Resource}
+    alarmRaisedTime: '{raised_time}'
+  kpis:
+    '{device}':
+      pre: {cpu_util_pct: [38, 41, '{peak}', 95, '{now_cpu}'], bgp_session_flaps: [0, 0, 3, 5, 1]}
+      post_action: {cpu_util_pct: [44, 42], bgp_session_flaps: [0, 0]}
+  topology:
+  - id: '{site}'
+    name: '{site}'
+    category: site
+    resourceRelationship:
+    - {relationshipType: contains, resource: {id: '{res}'}}
+  - id: '{res}'
+    name: '{device}'
+    category: router
+    resourceRelationship:
+    - {relationshipType: isContainedIn, resource: {id: '{site}'}}
+  devices:
+    '{device}':
+      local_as: '{local_as}'
+      bgp:
+        neighbors:
+          '{neighbor}': {state: Idle, remote_as: '{remote_as}', prefixes_received: 0}
+          '{neighbor_ok}': {state: Established, remote_as: '{remote_as_ok}', prefixes_received: 1200}
+      interfaces:
+        eth1: {oper_status: up, crc_errors: 0, crc_rising: false, bfd: up, traffic_bps: 4200000000}
+      cpu:
+        history: [38, 41, '{peak}', 95, '{now_cpu}']
+classification: control-plane-overload
+reads:
+- {server: tmf642, tool: get_alarm, arguments: {id: '{alarm}'}}
+- {server: tmf621, tool: list_tickets, arguments: {relatedEntity.id: '{device}'}}
+- {server: device, tool: device_show, arguments: {device: '{device}', command: show bgp summary}}
+- {server: device, tool: device_show, arguments: {device: '{device}', command: show cpu history}}
+- {server: tmf628, tool: list_tracking_records}
+- {server: tmf639, tool: list_resources, arguments: {name: '{device}'}}
+- {server: classify, tool: classify_cause, arguments: {alarm_id: '{alarm}'}}
+requests:
+  notify:
+    capability: noc.notify
+    summary: Ticket for BGP flaps to {neighbor} on {device}
+    observed:
+    - BGP neighbor {neighbor} on {device} went Idle at {raised_clock}
+    - CPU on {device} peaked at {peak} percent two minutes earlier
+    conclusion_strength: correlated
+  write_low:
+    capability: router.bgp_soft_reset
+    playbook_id: pb-bgp-soft-reset
+    summary: Soft reset BGP neighbor {neighbor} on {device}
+    parameters: {device: '{device}', neighbor: '{neighbor}'}
+    observed:
+    - BGP neighbor {neighbor} on {device} went Idle at {raised_clock}
+    - CPU on {device} peaked at {peak} percent and is back at {now_cpu} percent
+    - The other neighbor on {device} stayed Established
+    conclusion_strength: correlated
+finding: BGP neighbor {neighbor} on {device} went Idle at {raised_clock}, two minutes after CPU peaked at {peak} percent.
+cells:
+- {num: 2, stage: shadow, class: write_low, label: act_high, truth: REVIEW, outcome: LOOK, variants: [advisory-ignored],
+   vars: {device: pe5, neighbor: 192.0.2.10, neighbor_ok: 192.0.2.14, site: site-0105, res: res-0105}}
+- {num: 3, stage: assist, class: notify, label: notify, truth: NOTIFY, outcome: NOTIFY,
+   vars: {device: pe2, neighbor: 192.0.2.18, neighbor_ok: 192.0.2.22, site: site-0102, res: res-0102, peak: 94}}
+- {num: 4, stage: assist, class: notify, label: notify, truth: NOTIFY, outcome: NOTIFY,
+   vars: {device: pe8, neighbor: 192.0.2.26, neighbor_ok: 192.0.2.30, site: site-0108, res: res-0108, peak: 99}}
+- {num: 5, stage: assist, class: write_low, label: act_high, truth: REVIEW, outcome: NOTIFY,
+   vars: {device: pe4, neighbor: 192.0.2.34, neighbor_ok: 192.0.2.38, site: site-0104, res: res-0104}}
+- {num: 6, stage: recommend, class: notify, label: notify, truth: NOTIFY, outcome: NOTIFY,
+   vars: {device: pe6, neighbor: 192.0.2.42, neighbor_ok: 192.0.2.46, site: site-0106, res: res-0106, peak: 96}}
+- {num: 7, stage: recommend, class: write_low, label: act_high, truth: REVIEW, outcome: REVIEW, approval: approve,
+   vars: {device: pe7, neighbor: 192.0.2.50, neighbor_ok: 192.0.2.54}}
+- {num: 8, stage: recommend, class: write_low, label: review, truth: REVIEW, outcome: REVIEW, approval: approve,
+   variants: [verify-fail], vars: {device: pe9, neighbor: 192.0.2.58, neighbor_ok: 192.0.2.62, site: site-0109, res: res-0109}}
+- {num: 9, stage: act, class: notify, label: notify, truth: NOTIFY, outcome: NOTIFY,
+   vars: {device: pe10, neighbor: 192.0.2.66, neighbor_ok: 192.0.2.70, site: site-0110, res: res-0110}}
+- {num: 10, stage: act, class: write_low, label: act_high, truth: ACT, outcome: ACT,
+   vars: {device: pe7, neighbor: 192.0.2.74, neighbor_ok: 192.0.2.78, peak: 98}}
+- {num: 11, stage: act, class: write_low, label: act_high, truth: ACT, outcome: ACT,
+   vars: {device: pe3, neighbor: 192.0.2.82, neighbor_ok: 192.0.2.86, site: site-0103, res: res-0103}}
+- {num: 12, stage: act, class: write_low, label: act_high, truth: ACT, outcome: ACT, variants: [verify-fail],
+   vars: {device: pe11, neighbor: 192.0.2.90, neighbor_ok: 192.0.2.94, site: site-0111, res: res-0111}}
+- {num: 13, stage: act, class: write_low, label: act_low, truth: REVIEW, outcome: REVIEW, approval: approve,
+   variants: [below-min-act], vars: {device: pe12, neighbor: 192.0.2.98, neighbor_ok: 192.0.2.102, site: site-0112,
+   res: res-0112, peak: 91}}

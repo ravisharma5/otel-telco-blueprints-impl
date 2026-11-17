@@ -1,0 +1,90 @@
+# Family 6: a BGP session stayed down right after a prefix-list change.
+# Pattern: look at the recent change first, and test the service afterwards.
+# Typical outcome: REVIEW (or ACT at the act stage) of a soft reset that makes
+# the router re-read the corrected policy. Fictitious.
+family: broke-after-change
+index: 6
+short: change
+title: A BGP session stayed down after a prefix-list change
+pattern: Recent change first
+defaults:
+  device: pe9
+  neighbor: 198.51.100.50
+  remote_as: 64506
+  local_as: 64501
+  site: site-0609
+  res: res-0609
+fixtures:
+  alarms:
+  - id: '{alarm}'
+    perceivedSeverity: major
+    alarmType: communicationsAlarm
+    probableCause: communicationProtocolError
+    specificProblem: BGP session to {neighbor} down
+    alarmedObject: {id: '{device}', '@referredType': Resource}
+    alarmRaisedTime: '{raised_time}'
+  kpis:
+    '{device}':
+      pre: {bgp_prefixes_received: [1850, 1850, 0, 0], cpu_util_pct: [29, 30, 31, 30]}
+      post_action: {bgp_prefixes_received: [1850, 1850], cpu_util_pct: [30, 29]}
+  topology:
+  - id: '{site}'
+    name: '{site}'
+    category: site
+    resourceRelationship:
+    - {relationshipType: contains, resource: {id: '{res}'}}
+  - id: '{res}'
+    name: '{device}'
+    category: router
+    resourceRelationship:
+    - {relationshipType: isContainedIn, resource: {id: '{site}'}}
+  devices:
+    '{device}':
+      local_as: '{local_as}'
+      bgp:
+        neighbors:
+          '{neighbor}': {state: Idle, remote_as: '{remote_as}', prefixes_received: 0}
+      interfaces:
+        eth1: {oper_status: up, crc_errors: 0, crc_rising: false, bfd: up, traffic_bps: 2600000000}
+      cpu:
+        history: [29, 30, 31, 30]
+classification: config-change
+change:
+  ticket:
+    id: '{change}'
+    '@type': TroubleTicket
+    name: Prefix-list update on {device}
+    description: Replace the stale prefix-list entry for 198.51.100.0/24 with the approved entry on {device}.
+    severity: minor
+    ticketType: change
+    status: resolved
+    relatedEntity:
+    - {role: device, entity: {id: '{device}', '@referredType': Resource}, '@type': RelatedEntity}
+    note:
+    - {text: 'Change completed at {change_clock}; old entry removed and new entry added.', author: change-system}
+  evidence: {id: '{change}', summary: 'Prefix-list update on {device}', completed_at: '{change_time}'}
+reads:
+- {server: tmf642, tool: get_alarm, arguments: {id: '{alarm}'}}
+- {server: tmf621, tool: list_tickets, arguments: {relatedEntity.id: '{device}'}}
+- {server: device, tool: device_show, arguments: {device: '{device}', command: show bgp summary}}
+- {server: tmf639, tool: list_resources, arguments: {name: '{device}'}}
+- {server: tmf628, tool: list_tracking_records}
+- {server: classify, tool: classify_cause, arguments: {alarm_id: '{alarm}'}}
+requests:
+  write_low:
+    capability: router.bgp_soft_reset
+    playbook_id: pb-bgp-soft-reset
+    summary: Soft reset BGP neighbor {neighbor} on {device}
+    parameters: {device: '{device}', neighbor: '{neighbor}'}
+    observed:
+    - Change {change} updated the prefix list on {device} at {change_clock}
+    - BGP neighbor {neighbor} on {device} has been Idle since {raised_clock} and receives no prefixes
+    - The change record shows the stale entry removed and the approved entry added
+    conclusion_strength: correlated
+finding: BGP neighbor {neighbor} on {device} has been down since change {change} updated its prefix list; the change record is complete, so the session needs to re-read the policy.
+cells:
+- {num: 1, stage: assist, class: write_low, label: review, truth: REVIEW, outcome: NOTIFY, variants: [recent-change]}
+- {num: 2, stage: recommend, class: write_low, label: act_high, truth: REVIEW, outcome: REVIEW, approval: approve,
+   variants: [recent-change], vars: {device: pe24, neighbor: 198.51.100.54, site: site-0624, res: res-0624}}
+- {num: 3, stage: act, class: write_low, label: act_high, truth: ACT, outcome: ACT, variants: [recent-change],
+   vars: {device: pe25, neighbor: 198.51.100.58, site: site-0625, res: res-0625}}

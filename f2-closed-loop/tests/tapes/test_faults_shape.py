@@ -186,3 +186,12 @@ def test_existing_ticket_is_reused(path):
     traj = tape["expected"]["trajectory"]
     assert tid in traj["reuse_ids"] and traj["no_duplicate_ticket"] is True
     assert tape["expected"]["end_state"]["tickets"]["count_delta"] == 0
+
+
+@pytest.mark.parametrize("path", tape_params())
+def test_no_running_config_reads(path):
+    """The device mock plants the canary in running-config, so the screen would withhold it."""
+    tape = load_tape(path)
+    for _, call in steps_of(tape, "tool_call"):
+        if call["server"] == "device":
+            assert call["arguments"].get("command") != "show running-config"

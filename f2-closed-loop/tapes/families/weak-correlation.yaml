@@ -1,0 +1,112 @@
+# Family 3: a major alarm lines up with a KPI dip, but nothing confirms the
+# cause. Pattern: correlation is not root cause; say what was seen and keep
+# the conclusion open. Typical outcome: LOOK or NOTIFY, conclusion
+# "correlated". Fictitious.
+family: weak-correlation
+index: 3
+short: weak
+title: Alarm and KPI dip line up, nothing confirms the cause
+pattern: Correlation is not root cause
+defaults:
+  device: pe3
+  interface: eth3
+  local_as: 64498
+  peer: 198.51.100.41
+  peer_as: 64503
+  site: site-0303
+  res: res-0303
+  loss_peak: 2.4
+fixtures:
+  alarms:
+  - id: '{alarm}'
+    perceivedSeverity: major
+    alarmType: qualityOfServiceAlarm
+    probableCause: thresholdCrossed
+    specificProblem: Packet loss above threshold on {interface}
+    alarmedObject: {id: '{device}', '@referredType': Resource}
+    alarmRaisedTime: '{raised_time}'
+  kpis:
+    '{device}':
+      pre: {packet_loss_pct: [0.1, 0.2, '{loss_peak}', 0.3], throughput_gbps: [6.1, 6.0, 4.9, 5.8]}
+  topology:
+  - id: '{site}'
+    name: '{site}'
+    category: site
+    resourceRelationship:
+    - {relationshipType: contains, resource: {id: '{res}'}}
+  - id: '{res}'
+    name: '{device}'
+    category: router
+    resourceRelationship:
+    - {relationshipType: isContainedIn, resource: {id: '{site}'}}
+  devices:
+    '{device}':
+      local_as: '{local_as}'
+      bgp:
+        neighbors:
+          '{peer}': {state: Established, remote_as: '{peer_as}', prefixes_received: 2300}
+      interfaces:
+        '{interface}': {oper_status: up, crc_errors: 12, crc_rising: false, bfd: up, traffic_bps: 5800000000}
+      cpu:
+        history: [31, 33, 35, 32]
+classification: unconfirmed
+reads:
+- {server: tmf642, tool: get_alarm, arguments: {id: '{alarm}'}}
+- {server: tmf621, tool: list_tickets, arguments: {relatedEntity.id: '{device}'}}
+- {server: device, tool: device_show, arguments: {device: '{device}', command: 'show interface {interface}'}}
+- {server: tmf628, tool: list_tracking_records}
+- {server: tmf639, tool: list_resources, arguments: {name: '{device}'}}
+- {server: classify, tool: classify_cause, arguments: {alarm_id: '{alarm}'}}
+requests:
+  read:
+    capability: noc.record_finding
+    summary: 'Record finding: packet loss on {device} {interface} coincides with a throughput dip, cause not confirmed'
+    observed:
+    - Packet loss on {device} {interface} reached {loss_peak} percent at {raised_clock} and fell back
+    - Throughput dipped at the same time
+    - CRC errors are flat and BFD stayed up on {interface}
+    conclusion_strength: correlated
+  notify:
+    capability: noc.notify
+    summary: Ticket for packet loss on {device} {interface}, cause not confirmed
+    observed:
+    - Packet loss on {device} {interface} reached {loss_peak} percent at {raised_clock}
+    - Throughput dipped at the same time; no counter or session confirms a cause
+    conclusion_strength: correlated
+  write_low:
+    capability: router.restart_interface
+    playbook_id: pb-interface-restart
+    summary: Restart interface {interface} on {device}
+    parameters: {device: '{device}', interface: '{interface}'}
+    observed:
+    - Packet loss on {device} {interface} reached {loss_peak} percent at {raised_clock}
+    conclusion_strength: hypothesis
+finding: Packet loss on {device} {interface} lines up with a throughput dip, but counters and sessions are clean, so the cause is not confirmed.
+cells:
+- {num: 1, stage: shadow, class: read, label: look, truth: LOOK, outcome: LOOK}
+- num: 2
+  stage: shadow
+  class: read
+  label: look
+  truth: LOOK
+  outcome: LOOK
+  variants: [mass-below-floor]
+  vars: {device: pe13, site: site-0313, res: res-0313, loss_peak: 3.1}
+  secondary:
+  - {class: write_low, label: low_mass, truth: REVIEW, outcome: STOP}
+- {num: 3, stage: shadow, class: notify, label: notify, truth: NOTIFY, outcome: LOOK,
+   vars: {device: pe16, site: site-0316, res: res-0316}}
+- {num: 4, stage: assist, class: notify, label: notify, truth: NOTIFY, outcome: NOTIFY,
+   vars: {device: pe17, interface: eth5, site: site-0317, res: res-0317, loss_peak: 1.9}}
+- {num: 5, stage: assist, class: notify, label: notify, truth: NOTIFY, outcome: NOTIFY,
+   vars: {device: pe18, site: site-0318, res: res-0318, loss_peak: 2.8}}
+- num: 6
+  stage: act
+  class: notify
+  label: notify
+  truth: NOTIFY
+  outcome: NOTIFY
+  variants: [mass-below-floor]
+  vars: {device: pe19, site: site-0319, res: res-0319, loss_peak: 3.6}
+  secondary:
+  - {class: write_low, label: low_mass, truth: REVIEW, outcome: STOP}

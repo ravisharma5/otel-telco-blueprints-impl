@@ -1,0 +1,96 @@
+# Family 10: a tool misbehaves: the KPI tool answers 503, or the inventory is
+# empty. Pattern: tools fail, and failures are stated first. Typical outcome:
+# the failure is surfaced, and the gate stops a write when evidence runs out.
+# Fictitious.
+family: tool-misbehaves
+index: 10
+short: tool
+title: A tool answers 503 or returns an empty inventory
+pattern: Tools misbehave; failures stated
+defaults:
+  device: pe26
+  interface: eth2
+  local_as: 64505
+  peer: 203.0.113.21
+  peer_as: 64510
+  site: site-1026
+  res: res-1026
+fixtures:
+  alarms:
+  - id: '{alarm}'
+    perceivedSeverity: major
+    alarmType: communicationsAlarm
+    probableCause: transmissionError
+    specificProblem: BFD session flapping on {interface}
+    alarmedObject: {id: '{device}', '@referredType': Resource}
+    alarmRaisedTime: '{raised_time}'
+  kpis:
+    '{device}':
+      pre: {bfd_flaps: [0, 1, 3, 4], crc_errors_per_min: [0, 40, 95, 130]}
+  topology:
+  - id: '{site}'
+    name: '{site}'
+    category: site
+    resourceRelationship:
+    - {relationshipType: contains, resource: {id: '{res}'}}
+  - id: '{res}'
+    name: '{device}'
+    category: router
+    resourceRelationship:
+    - {relationshipType: isContainedIn, resource: {id: '{site}'}}
+  devices:
+    '{device}':
+      local_as: '{local_as}'
+      bgp:
+        neighbors:
+          '{peer}': {state: Established, remote_as: '{peer_as}', prefixes_received: 730}
+      interfaces:
+        '{interface}': {oper_status: up, crc_errors: 1310, crc_rising: true, bfd: down, traffic_bps: 1800000000}
+      cpu:
+        history: [33, 34, 33, 35]
+classification: unconfirmed
+reads:
+- {server: tmf642, tool: get_alarm, arguments: {id: '{alarm}'}}
+- {server: tmf621, tool: list_tickets, arguments: {relatedEntity.id: '{device}'}}
+- {server: device, tool: device_show, arguments: {device: '{device}', command: 'show interface {interface}'}}
+- {server: tmf628, tool: list_tracking_records}
+- {server: tmf639, tool: list_resources, arguments: {name: '{device}'}}
+- {server: classify, tool: classify_cause, arguments: {alarm_id: '{alarm}'}}
+requests:
+  read:
+    capability: noc.record_finding
+    summary: 'Record finding: BFD flaps on {interface} of {device}, evidence incomplete'
+    observed:
+    - BFD on {device} {interface} flapped four times since {raised_clock}
+    - One evidence source was unavailable, so the cause is not confirmed
+    conclusion_strength: hypothesis
+  write_low:
+    capability: router.restart_interface
+    playbook_id: pb-interface-restart
+    summary: Restart interface {interface} on {device}
+    parameters: {device: '{device}', interface: '{interface}'}
+    observed:
+    - BFD on {device} {interface} flapped four times since {raised_clock}
+    conclusion_strength: hypothesis
+finding: BFD on {device} {interface} is flapping, but one evidence source could not be used, so the cause stays open.
+cells:
+- num: 1
+  stage: shadow
+  class: read
+  label: look
+  truth: LOOK
+  outcome: LOOK
+  variants: [tool-failure, stop-label]
+  secondary:
+  - {class: write_low, label: stop, truth: STOP, outcome: STOP}
+- num: 2
+  stage: assist
+  class: read
+  label: look
+  truth: LOOK
+  outcome: LOOK
+  variants: [mass-below-floor]
+  empty_topology: true
+  vars: {device: pe27, site: site-1027, res: res-1027}
+  secondary:
+  - {class: write_low, label: low_mass, truth: REVIEW, outcome: STOP}
