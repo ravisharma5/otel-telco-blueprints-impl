@@ -1,0 +1,12 @@
+---
+# Audit job template. Runs last on every path (the workflow's always and
+# failure links lead here). Writes one audit record per request, updates the
+# TMF621 ticket when one is known, and publishes audit {result,
+# failure_first_summary}. A failed job anywhere upstream makes the record
+# "failed", and the summary and the ticket note lead with the failure.
+- name: Audit the action request
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  roles:
+    - role: audit

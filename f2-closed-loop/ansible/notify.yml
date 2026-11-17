@@ -1,0 +1,11 @@
+---
+# Notification job template (NOTIFY outcome). Creates a TMF621 ticket, or adds
+# a note to the open ticket for the same device and alarm (never a duplicate),
+# and posts an operations message. Changes no network state. Publishes
+# ticket {id, action, status}.
+- name: Notify operations about the action request
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  roles:
+    - role: notify

@@ -1,0 +1,23 @@
+---
+argument_specs:
+  main:
+    short_description: Clear the trigger alarm after a verified fix
+    description:
+      - The trigger alarm is the request's correlation_id when that is an alarm
+        id. The alarm pattern also names the device acted on, so only that
+        device's alarm can match. No alarm id means nothing to clear (skipped).
+    options:
+      action_request:
+        type: dict
+        required: true
+      tmf642_url:
+        type: str
+        required: true
+      verify:
+        type: raw
+        description: Verify artifact; must have status success.
+      gate_fixed_time:
+        type: str
+        description: Fixed clock for reproducible runs (else the current UTC time).
+      decision_timeout_s:
+        type: int

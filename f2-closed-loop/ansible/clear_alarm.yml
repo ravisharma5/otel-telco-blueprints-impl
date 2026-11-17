@@ -1,0 +1,11 @@
+---
+# Alarm clear job template. Runs only after verify passed (the workflow links
+# it from verify's success, and the role checks the verify artifact too).
+# Clears the trigger alarm through TMF642 POST /clearAlarm and publishes
+# alarm_clear {status}. A failed clear fails the job; it is never ignored.
+- name: Clear the trigger alarm
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  roles:
+    - role: clear_alarm

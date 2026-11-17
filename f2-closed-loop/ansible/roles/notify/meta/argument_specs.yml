@@ -1,0 +1,25 @@
+---
+argument_specs:
+  main:
+    short_description: Ticket and operations message for a NOTIFY outcome
+    description:
+      - Searches open TMF621 tickets related to the request's device and
+        trigger alarm. None found creates a ticket; one found gets a note.
+        Then posts an operations message to the audit store.
+    options:
+      action_request:
+        type: dict
+        required: true
+        description: The schema-checked action request.
+      gate_decision:
+        type: dict
+        required: true
+        description: The gate decision; its outcome must be NOTIFY.
+      tmf621_url:
+        type: str
+        required: true
+      audit_url:
+        type: str
+        required: true
+      decision_timeout_s:
+        type: int

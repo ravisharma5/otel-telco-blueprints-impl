@@ -1,0 +1,130 @@
+---
+# Notify role. A ticket write that fails fails the job (the workflow's always
+# link still runs audit, which records it as failed).
+
+- name: Read the device and trigger alarm from the request
+  ansible.builtin.set_fact:
+    notify_device: "{{ action_request | telco_blueprints.f2_gate.safe_device }}"
+    notify_alarm: "{{ action_request | telco_blueprints.f2_gate.trigger_alarm_id }}"
+    notify_request_id: "{{ gate_decision.request_id }}"
+    notify_state_changing: "{{ action_request.risk_class in ['write_low', 'write_high'] }}"
+
+- name: Write the ticket and the operations message
+  block:
+    - name: Require a NOTIFY gate decision for this request and a plain device name
+      ansible.builtin.assert:
+        that:
+          - gate_decision.outcome == 'NOTIFY'
+          - gate_decision.request_id == action_request.request_id
+          - (notify_device | length) > 0
+        fail_msg: Notify needs a NOTIFY decision for this request and a plain device name
+        quiet: true
+
+    - name: Build the note (a write request at NOTIFY posts its proposal and changes nothing)
+      ansible.builtin.set_fact:
+        notify_note: >-
+          {{ ('Proposal posted, nothing changed: ' ~ action_request.proposed_step.summary
+              ~ ' (playbook ' ~ (action_request.playbook_id | default('none', true)) ~ ', request '
+              ~ notify_request_id ~ ')')
+             if (notify_state_changing | bool) else
+             ('Notification: ' ~ action_request.proposed_step.summary ~ ' (request ' ~ notify_request_id ~ ')') }}
+        notify_related: >-
+          {{ [{'role': 'device', 'entity': {'id': notify_device, '@referredType': 'Resource'}, '@type': 'RelatedEntity'}]
+             + ([{'role': 'alarm', 'entity': {'id': notify_alarm, '@referredType': 'Alarm'}, '@type': 'RelatedEntity'}]
+                if (notify_alarm | length) > 0 else []) }}
+
+    - name: Search open tickets for the same device and alarm
+      ansible.builtin.uri:
+        url: >-
+          {{ tmf621_url }}/troubleTicket?status=acknowledged,pending,held,inProgress&relatedEntity.id={{ notify_device | urlencode }}{{
+          ('&relatedEntity.id=' ~ (notify_alarm | urlencode)) if (notify_alarm | length) > 0 else '' }}
+        method: GET
+        headers:
+          Authorization: "Bearer {{ lookup('ansible.builtin.env', 'F2_READ_TOKEN') }}"
+        return_content: true
+        status_code: 200
+        timeout: "{{ decision_timeout_s | default(10) | int }}"
+      register: notify_search
+      no_log: true
+
+    - name: Take the newest open ticket, if any
+      ansible.builtin.set_fact:
+        notify_existing: "{{ (notify_search.json | first).id if (notify_search.json | length) > 0 else '' }}"
+
+    - name: Create a ticket when none is open
+      ansible.builtin.uri:
+        url: "{{ tmf621_url }}/troubleTicket"
+        method: POST
+        body_format: json
+        headers:
+          Authorization: "Bearer {{ lookup('ansible.builtin.env', 'F2_WRITE_TOKEN') }}"
+        body:
+          "@type": TroubleTicket
+          name: "{{ 'f2 ' ~ notify_device ~ ((' ' ~ notify_alarm) if (notify_alarm | length) > 0 else '') }}"
+          description: "{{ action_request.proposed_step.summary | truncate(500) }}"
+          severity: minor
+          ticketType: incident
+          relatedEntity: "{{ notify_related }}"
+          note:
+            - text: "{{ notify_note }}"
+              author: action-layer
+        status_code: 201
+        timeout: "{{ decision_timeout_s | default(10) | int }}"
+      register: notify_create
+      no_log: true
+      when: (notify_existing | length) == 0
+
+    - name: Add a note to the open ticket
+      ansible.builtin.uri:
+        url: "{{ tmf621_url }}/troubleTicket/{{ notify_existing | urlencode }}"
+        method: PATCH
+        body_format: json
+        headers:
+          Authorization: "Bearer {{ lookup('ansible.builtin.env', 'F2_WRITE_TOKEN') }}"
+        body:
+          note:
+            - text: "{{ notify_note }}"
+              author: action-layer
+        status_code: 200
+        timeout: "{{ decision_timeout_s | default(10) | int }}"
+      register: notify_comment
+      no_log: true
+      when: (notify_existing | length) > 0
+
+    - name: Remember the ticket
+      ansible.builtin.set_fact:
+        notify_ticket: >-
+          {{ {'id': notify_existing, 'action': 'commented'} if (notify_existing | length) > 0
+             else {'id': notify_create.json.id, 'action': 'created'} }}
+
+    - name: Post the operations message
+      ansible.builtin.uri:
+        url: "{{ audit_url }}/ops-message"
+        method: POST
+        body_format: json
+        headers:
+          Authorization: "Bearer {{ lookup('ansible.builtin.env', 'F2_WRITE_TOKEN') }}"
+        body:
+          text: "{{ notify_note }}"
+          request_id: "{{ notify_request_id }}"
+          ticket_id: "{{ notify_ticket.id }}"
+        status_code: 201
+        timeout: "{{ decision_timeout_s | default(10) | int }}"
+      no_log: true
+
+    - name: Publish the ticket
+      ansible.builtin.set_stats:
+        data: "{{ {'ticket': {'id': notify_ticket.id, 'action': notify_ticket.action, 'status': 'success'}} }}"
+        per_host: false
+  rescue:
+    - name: Publish the failed notification
+      ansible.builtin.set_stats:
+        data: >-
+          {{ {'ticket': {'id': (notify_ticket | default({})).id | default(none),
+                         'action': (notify_ticket | default({})).action | default('none'),
+                         'status': 'failed'}} }}
+        per_host: false
+
+    - name: Fail the notification job
+      ansible.builtin.fail:
+        msg: "Failed: notification for {{ notify_request_id }} not written"

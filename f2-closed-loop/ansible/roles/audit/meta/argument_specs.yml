@@ -1,0 +1,44 @@
+---
+argument_specs:
+  main:
+    short_description: Write the audit record and update the ticket
+    description:
+      - Builds one audit record from the artifacts the workflow nodes published,
+        posts it to the audit store, and adds a note to the TMF621 ticket when
+        one is known. Missing artifacts are read as "did not run" or "failed",
+        never as success.
+    options:
+      action_request:
+        type: raw
+        required: true
+        description: The action request (untrusted; only plain names are echoed).
+      audit_url:
+        type: str
+        required: true
+        description: Audit store base URL (from the run profile).
+      tmf621_url:
+        type: str
+        required: true
+        description: TMF621 base URL (from the run profile).
+      gate_decision:
+        type: raw
+        description: Gate artifact, or null when the request was rejected before the gate.
+      gate_outcome:
+        type: raw
+      gate_rejection:
+        type: raw
+      approval:
+        type: raw
+      ticket:
+        type: raw
+        description: Notify artifact {id, action, status}.
+      run:
+        type: raw
+      verify:
+        type: raw
+      rollback:
+        type: raw
+      alarm_clear:
+        type: raw
+      decision_timeout_s:
+        type: int
