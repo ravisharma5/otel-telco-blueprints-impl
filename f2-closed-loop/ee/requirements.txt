@@ -1,0 +1,28 @@
+# Python packages for the execution environment: the runner API and the gate
+# jobs' schema checks. Versions match uv.lock; ansible-core's own dependencies
+# are pinned here too, so the build is repeatable.
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
+referencing==0.37.0
+rpds-py==2026.9.1
+attrs==26.1.0
+starlette==1.10.0
+anyio==4.16.0
+idna==3.20
+typing-extensions==4.16.0
+uvicorn==0.54.0
+click==8.5.1
+h11==0.16.0
+pyyaml==6.0.3
+pyjwt==2.15.1
+lockfile==0.12.2
+packaging==26.3
+pexpect==4.9.0
+ptyprocess==0.7.0
+python-daemon==3.1.2
+jinja2==3.1.6
+markupsafe==3.0.4
+cryptography==50.0.2
+cffi==2.1.1
+pycparser==3.12
+resolvelib==1.0.1
