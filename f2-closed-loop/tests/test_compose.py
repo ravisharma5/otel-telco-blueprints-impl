@@ -11,7 +11,10 @@ import sys
 import pytest
 import yaml
 
-from conftest import F2_ROOT, IMPL_ROOT
+from pathlib import Path
+
+F2_ROOT = Path(__file__).resolve().parents[1]
+IMPL_ROOT = F2_ROOT.parent
 
 COMPOSE = F2_ROOT / "compose.yaml"
 CONTAINERFILE = F2_ROOT / "Containerfile.services"

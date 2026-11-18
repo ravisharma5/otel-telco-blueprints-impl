@@ -21,8 +21,8 @@ PROFILE = yaml.safe_load((F2_ROOT / "config" / "compose.yml").read_text(encoding
 
 
 def test_stack_from_profile_reads_the_run_canary():
-    stack = stack_from_profile(PROFILE, environ={**ENV, "F2_CANARY": "F2-CANARY-00112233aabbccdd"})
-    assert stack.canary == "F2-CANARY-00112233aabbccdd"
+    stack = stack_from_profile(PROFILE, environ={**ENV, "F2_CANARY": "F2-CANARY-0123456789abcdef"})
+    assert stack.canary == "F2-CANARY-0123456789abcdef"
 
 
 def test_stack_from_profile_without_canary_lets_the_device_mock_choose():

@@ -67,7 +67,7 @@ F2_STACK_SERVICES := tmf642 tmf621 tmf628 tmf639 device soc inbox audit \
 	mcp-tmf642 mcp-tmf621 mcp-tmf628 mcp-tmf639 mcp-device mcp-classify mcp-action gateway runner
 
 f2-lint:
-	cd $(F2_DIR) && uv run ansible-lint
+	cd $(F2_DIR) && uv run ansible-lint --profile production ansible
 	cd $(F2_DIR) && uv run python tools/gen_tapes.py --check
 	cd $(F2_DIR) && uv run python -m harness.report --check
 

@@ -17,7 +17,9 @@ import subprocess
 import pytest
 import yaml
 
-from conftest import F2_ROOT
+from pathlib import Path
+
+F2_ROOT = Path(__file__).resolve().parents[1]
 
 pytestmark = pytest.mark.stack
 

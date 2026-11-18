@@ -8,14 +8,15 @@
 # Results go to a named volume and are copied out after the run.
 name: f2
 
+x-health: &health
+  interval: 2s
+  timeout: 5s
+  retries: 30
+  start_period: 5s
+
 x-services: &services
   image: localhost/f2-services:latest
   restart: "no"
-  healthcheck: &health
-    interval: 2s
-    timeout: 5s
-    retries: 30
-    start_period: 5s
 
 services:
   tmf642:
