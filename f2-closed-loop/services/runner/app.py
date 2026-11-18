@@ -193,8 +193,18 @@ def duplicate_audit_record(action_request: dict, request_id: str) -> dict:
 # ------------------------------------------------------------------ routes
 
 
+def _ansible_core_version() -> Optional[str]:
+    from importlib import metadata
+
+    try:
+        return metadata.version("ansible-core")
+    except metadata.PackageNotFoundError:
+        return None
+
+
 async def healthz(request: Request):
-    return JSONResponse({"status": "ok"})
+    """Liveness, plus the ansible-core that runs the jobs (the report records it)."""
+    return JSONResponse({"status": "ok", "ansible_core": _ansible_core_version()})
 
 
 async def trigger(request: Request):

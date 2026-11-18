@@ -122,6 +122,9 @@ def stack_from_profile(profile: Mapping, environ: Optional[Mapping[str, str]] = 
         label_source=str(profile.get("label_source", "recorded")),
         agent_driver=str(profile.get("agent_driver", "planner")),
         use_case=str(profile.get("use_case", "f2")),
+        # The run's canary from the per-run secrets; without one the device
+        # mock picks its own per tape.
+        canary=(env.get("F2_CANARY") or "").strip() or None,
     )
 
 

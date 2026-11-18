@@ -95,6 +95,19 @@ def _tape_set_version(profile: dict) -> str:
     return "unknown"
 
 
+def _runner_ansible_core(runner_url: str) -> Optional[str]:
+    from harness.web import HttpError, call
+
+    if not runner_url:
+        return None
+    try:
+        status, body = call("GET", runner_url.rstrip("/") + "/healthz", timeout=5.0)
+    except HttpError:
+        return None
+    value = body.get("ansible_core") if status == 200 and isinstance(body, dict) else None
+    return value if isinstance(value, str) and re.match(r"^[0-9]+\.[0-9]+\.[0-9]+", value) else None
+
+
 def run_info(profile: dict, stack) -> dict:
     version = _tape_set_version(profile)
     label_source = "model" if stack.label_source == "endpoint" else "recorded"
@@ -102,10 +115,15 @@ def run_info(profile: dict, stack) -> dict:
         revision = f"recorded-labels@{version}"
     else:
         revision = os.environ.get("F2_DECISION_REVISION", "").strip() or os.environ.get("F2_DECISION_MODEL", "").strip() or "unknown"
-    try:
-        core = metadata.version("ansible-core")
-    except metadata.PackageNotFoundError:
-        core = None
+    core = None
+    if not getattr(stack, "local", True):
+        # Compose: the jobs run in the runner's image, so ask the runner.
+        core = _runner_ansible_core(stack.urls.get("runner", ""))
+    if not core:
+        try:
+            core = metadata.version("ansible-core")
+        except metadata.PackageNotFoundError:
+            core = None
     info = {
         "tape_set_version": version,
         "label_source": label_source,
