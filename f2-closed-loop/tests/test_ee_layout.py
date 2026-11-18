@@ -167,7 +167,10 @@ def test_ansible_utils_on_the_default_collection_path(ee_image):
 
 
 def test_arbitrary_uid_can_write_the_runner_dirs(ee_image):
-    res = subprocess.run(["podman", "run", "--rm", "--user", "123456:0", ee_image, "sh", "-c",
+    # An arbitrary UID the image does not know, with GID 0, as OpenShift assigns.
+    # It stays below 65536 so rootless Podman (which maps only 65536 sub-UIDs on
+    # CI runners) can start the container.
+    res = subprocess.run(["podman", "run", "--rm", "--user", "54321:0", ee_image, "sh", "-c",
                           "touch /runner/project/.probe /runner/app/.probe && echo ok"],
                          capture_output=True, text=True, timeout=120)
     assert res.returncode == 0 and "ok" in res.stdout, res.stderr
