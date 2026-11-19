@@ -1,0 +1,20 @@
+---
+# Read the object this playbook changes (read token only).
+- name: Read the device state
+  ansible.builtin.uri:
+    url: "{{ device_url }}/device/{{ pb_params.device | urlencode }}/state"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ lookup('ansible.builtin.env', 'CLOSED_LOOP_READ_TOKEN') }}"
+    return_content: true
+    status_code: 200
+    timeout: "{{ decision_timeout_s | default(10) | int }}"
+  register: pb_bgp_soft_reset_state
+  no_log: true
+
+- name: Pick the neighbor from the device state
+  ansible.builtin.set_fact:
+    pb_bgp_soft_reset_read_back: >-
+      {{ {'neighbor': pb_params.neighbor,
+          'neighbor_state': ((pb_bgp_soft_reset_state.json.bgp | default({})).neighbors | default({})).get(pb_params.neighbor, {}).state
+                            | default('missing')} }}

@@ -1,0 +1,24 @@
+---
+# ansible-lint for the Ansible project (playbooks, roles, in-tree collection).
+# closed-loop-incident-handling/.ansible-lint links here, so the linter finds this file when
+# run from closed-loop-incident-handling as well as from this folder.
+profile: production
+
+# Requirements are installed next to the playbooks by `make closed-loop-collections`
+# (as an AAP project sync does); the linter does not install them itself.
+offline: true
+
+# Paths are matched relative to where the linter runs, so each is listed for
+# both entry points (this folder and closed-loop-incident-handling).
+exclude_paths:
+  # Third-party collection installed by make closed-loop-collections (not committed).
+  - collections/ansible_collections/ansible/
+  - ansible/collections/ansible_collections/ansible/
+  - .ansible/
+  - ansible/.ansible/
+
+# ansible.utils is installed next to the playbooks. The playbook syntax check
+# (gate.yml) resolves it there; the role-only syntax check of roles/gate
+# cannot see playbook-adjacent collections, so the module is mocked for it.
+mock_modules:
+  - ansible.utils.validate

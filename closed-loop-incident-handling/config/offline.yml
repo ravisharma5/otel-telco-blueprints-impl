@@ -1,0 +1,38 @@
+---
+# Offline run profile: recorded Decision labels, inline check nodes, the
+# deterministic tape planner as the agent, and local mock URLs. Going live is a
+# profile change only (see config/live.example.yml): agent_driver
+# openai-compatible with CLOSED_LOOP_AGENT_ENDPOINT set, and label_source endpoint, which
+# reads the Decision endpoint and model from CLOSED_LOOP_DECISION_ENDPOINT and
+# CLOSED_LOOP_DECISION_MODEL (token CLOSED_LOOP_DECISION_TOKEN).
+profile: offline
+use_case: closed-loop
+label_source: recorded        # recorded | endpoint
+node_mode: inline             # inline | strict (CLOSED_LOOP_NODE_MODE overrides)
+agent_driver: planner         # planner | openai-compatible (planner.select)
+
+paths:                        # relative to closed-loop-incident-handling/
+  project_dir: ansible
+  workflow: workflow/closed-loop-gate-workflow.yml
+  policy_file: policy/noc-gate-policy-1.yml   # relative to project_dir
+  stage_register: ansible/policy/stage-register.yml
+  gate_schema: vendor/decision-gate.schema.json
+  tape_set_version_file: tapes/VERSION       # read at run time
+
+decision:
+  timeout_s: 10
+  api_path: /v1/chat/completions   # the path the gate role calls (endpoint mode only)
+  logprobs: true
+
+services:
+  inbox_url: http://127.0.0.1:8720
+  audit_url: http://127.0.0.1:8730
+  tmf642_url: http://127.0.0.1:8642
+  tmf621_url: http://127.0.0.1:8621
+  tmf628_url: http://127.0.0.1:8628
+  tmf639_url: http://127.0.0.1:8639
+  device_url: http://127.0.0.1:8700
+
+tool_path:                    # agent tool path (MCP servers and the gateway)
+  runner_url: http://127.0.0.1:8800
+  gateway_url: http://127.0.0.1:8080   # the agent driver's only tool endpoint (/mcp)

@@ -1,0 +1,81 @@
+---
+# Run job template: the dispatcher over the approved playbook roles. Runs only
+# for an ACT decision, or a REVIEW decision the approver approved, for this
+# request. Refuses any playbook_id outside policy approved_playbooks, checks
+# parameters before any write, reads the object, snapshots the device, then
+# runs the role's run entry point. Publishes run {status, snapshot_id,
+# read_back_before}.
+- name: Run the approved playbook for the action request
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    pb_entry: run
+  tasks:
+    - name: Run the playbook
+      block:
+        - name: Require an ACT decision or an approved REVIEW for this request
+          ansible.builtin.assert:
+            that:
+              - gate_decision is defined
+              - gate_decision is mapping
+              - gate_decision.request_id == action_request.request_id
+              - >-
+                (gate_decision.outcome == 'ACT')
+                or (gate_decision.outcome == 'REVIEW'
+                    and (approval | default(none)) is mapping
+                    and (approval.decision | default('')) == 'approve')
+            fail_msg: the gate decision does not allow this run
+            quiet: true
+
+        - name: Check the playbook and its parameters
+          ansible.builtin.include_tasks: tasks/approved_playbook.yml
+
+        - name: Read the object before the change
+          ansible.builtin.include_role:
+            name: "{{ pb_role }}"
+            tasks_from: read
+
+        - name: Keep the pre-action read-back for rollback
+          ansible.builtin.set_fact:
+            run_read_back_before: "{{ lookup('ansible.builtin.vars', pb_role ~ '_read_back') }}"
+
+        - name: Snapshot the device
+          ansible.builtin.uri:
+            url: "{{ device_url }}/device/{{ pb_params.device | urlencode }}/snapshot"
+            method: POST
+            body_format: json
+            headers:
+              Authorization: "Bearer {{ lookup('ansible.builtin.env', 'CLOSED_LOOP_WRITE_TOKEN') }}"
+            body: {}
+            status_code: 201
+            timeout: "{{ decision_timeout_s | default(10) | int }}"
+          register: run_snapshot_http
+          no_log: true
+
+        - name: Keep the snapshot id
+          ansible.builtin.set_fact:
+            run_snapshot_id: "{{ run_snapshot_http.json.snapshot_id }}"
+
+        - name: Run the approved playbook role
+          ansible.builtin.include_role:
+            name: "{{ pb_role }}"
+            tasks_from: run
+
+        - name: Publish the run
+          ansible.builtin.set_stats:
+            data: >-
+              {{ {'run': {'status': 'success', 'snapshot_id': run_snapshot_id,
+                          'read_back_before': run_read_back_before}} }}
+            per_host: false
+      rescue:
+        - name: Publish the failed run
+          ansible.builtin.set_stats:
+            data: >-
+              {{ {'run': {'status': 'failed', 'snapshot_id': run_snapshot_id | default(none),
+                          'read_back_before': run_read_back_before | default({})}} }}
+            per_host: false
+
+        - name: Fail the run job
+          ansible.builtin.fail:
+            msg: Failed, the playbook did not run to completion

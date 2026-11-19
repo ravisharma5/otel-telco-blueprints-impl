@@ -1,0 +1,105 @@
+# Governed closed loop: the same checks and replay as local development.
+# Security: pull_request only (never pull_request_target), a read-only token,
+# no secrets, and no model endpoints. CI writes results to a temp folder,
+# compares them with the committed report, and never commits.
+#
+# timeout-minutes come from measured local times on a 4-core laptop, doubled
+# for a slower 4-vCPU runner; the image build is added once.
+name: closed-loop
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: closed-loop-incident-handling
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    # ceil(2 x 5.02 min measured) = 11: sync, collections, unit tests, lint, checks
+    timeout-minutes: 11
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: "3.12"
+          # Same uv version that produced uv.lock.
+          version: "0.9.28"
+      # --locked fails instead of re-resolving when uv.lock is stale.
+      - run: uv sync --locked
+      - run: make closed-loop-collections
+        working-directory: .
+      - name: Unit tests
+        run: uv run pytest -q -m "not slow and not stack"
+      - name: ansible-lint (production profile)
+        run: uv run ansible-lint --profile production ansible
+      - name: Tape set is up to date
+        run: uv run python tools/gen_tapes.py --check
+      - name: Committed report renders unchanged
+        run: uv run python -m harness.report --check
+      - name: Public tree
+        run: uv run pytest -q tests/test_public_tree.py
+
+  cores:
+    runs-on: ubuntu-latest
+    # ceil(2 x 9.98 min measured) = 20: workflow tests on each ansible-core in CLOSED_LOOP_CORES
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: "3.12"
+          version: "0.9.28"
+      - run: uv sync --locked
+      - run: make closed-loop-collections
+        working-directory: .
+      - name: Gate tests on each ansible-core (version asserted)
+        run: make closed-loop-test-cores
+        working-directory: .
+
+  replay:
+    runs-on: ubuntu-24.04
+    # ceil(2 x (2.6 min stack tests + 4.5 min make closed-loop-replay) + 1.5 min image
+    # build) = 16, raised to the 20 minute floor
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: "3.12"
+          version: "0.9.28"
+      - name: Install podman-compose and ansible-builder
+        run: |
+          uv tool install podman-compose==1.6.0
+          uv tool install ansible-builder==3.2.0
+      - run: uv sync --locked
+      - run: make closed-loop-collections
+        working-directory: .
+      - name: Build both images
+        run: make closed-loop-images
+        working-directory: .
+      # After the build, so the execution environment layout test runs too.
+      - name: Stack tests
+        run: uv run pytest -q -m "stack and not slow"
+      # gen_secrets writes the per-run secrets under $RUNNER_TEMP.
+      - name: Replay every tape in Podman
+        run: make closed-loop-replay OUT="$RUNNER_TEMP/closed-loop-results"
+        working-directory: .
+      - name: Fresh results match the committed report
+        run: |
+          results=$(ls -d "$RUNNER_TEMP"/closed-loop-results/????-??-??/results.json | tail -1)
+          uv run python -m harness.report --check --results "$results"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: closed-loop-results
+          path: ${{ runner.temp }}/closed-loop-results
+          if-no-files-found: warn

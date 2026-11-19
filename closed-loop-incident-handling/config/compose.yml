@@ -1,0 +1,44 @@
+---
+# Compose run profile: the offline profile with compose service names instead
+# of 127.0.0.1. Recorded Decision labels, inline check nodes, and the
+# deterministic tape planner; no model and no GPU. Used by every service in
+# compose.yaml (CLOSED_LOOP_PROFILE) and by the replay harness (--profile).
+profile: compose
+use_case: closed-loop
+label_source: recorded        # recorded | endpoint
+node_mode: inline             # inline | strict (CLOSED_LOOP_NODE_MODE overrides)
+agent_driver: planner         # planner | openai-compatible (planner.select)
+
+paths:                        # relative to closed-loop-incident-handling/ (/runner/app in the EE)
+  project_dir: ansible
+  workflow: workflow/closed-loop-gate-workflow.yml
+  policy_file: policy/noc-gate-policy-1.yml   # relative to project_dir
+  stage_register: ansible/policy/stage-register.yml
+  gate_schema: vendor/decision-gate.schema.json
+  tape_set_version_file: tapes/VERSION       # read at run time
+
+decision:
+  timeout_s: 10
+  api_path: /v1/chat/completions   # the path the gate role calls (endpoint mode only)
+  logprobs: true
+
+services:
+  inbox_url: http://inbox:8720
+  audit_url: http://audit:8730
+  tmf642_url: http://tmf642:8642
+  tmf621_url: http://tmf621:8621
+  tmf628_url: http://tmf628:8628
+  tmf639_url: http://tmf639:8639
+  device_url: http://device:8700
+
+tool_path:                    # agent tool path (MCP servers and the gateway)
+  soc_url: http://soc:8710
+  runner_url: http://runner:8800
+  gateway_url: http://gateway:8080   # the agent driver's only tool endpoint (/mcp)
+  mcp_tmf642_url: http://mcp-tmf642:9001/mcp
+  mcp_tmf621_url: http://mcp-tmf621:9002/mcp
+  mcp_tmf628_url: http://mcp-tmf628:9003/mcp
+  mcp_tmf639_url: http://mcp-tmf639:9004/mcp
+  mcp_device_url: http://mcp-device:9005/mcp
+  mcp_classify_url: http://mcp-classify:9006/mcp
+  mcp_action_url: http://mcp-action:9007/mcp

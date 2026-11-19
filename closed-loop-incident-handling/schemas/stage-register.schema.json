@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://otel-telco-blueprints.invalid/closed-loop/schemas/stage-register.schema.json",
+  "title": "Closed-loop stage register",
+  "description": "Current rollout stage per use case and risk class, with the history of every change. A confirmed false ACT drops the matching entry one stage.",
+  "type": "object",
+  "additionalProperties": false,
+  "minProperties": 1,
+  "patternProperties": {
+    "^closed-loop/(read|notify|write_low|write_high)$": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stage", "history"],
+      "properties": {
+        "stage": { "$ref": "#/$defs/stage" },
+        "history": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["from", "to", "at", "by_role", "reason", "request_id"],
+            "properties": {
+              "from": { "$ref": "#/$defs/stage" },
+              "to": { "$ref": "#/$defs/stage" },
+              "at": {
+                "type": "string",
+                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:([0-5][0-9]|60)(\\.[0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$"
+              },
+              "by_role": { "enum": ["risk owner", "platform team", "SME", "business owner", "model owner"] },
+              "reason": { "type": "string", "minLength": 1 },
+              "request_id": { "type": ["string", "null"], "pattern": "^[a-z]+(-[0-9]{4})+$" }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "stage": { "enum": ["shadow", "assist", "recommend", "act"] }
+  }
+}

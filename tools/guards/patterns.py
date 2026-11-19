@@ -1,6 +1,6 @@
 """Single source of the public-repository guard patterns.
 
-The CI backstop (f2-closed-loop/tests/test_public_tree.py), the local git hooks, and the
+The CI backstop (closed-loop-incident-handling/tests/test_public_tree.py), the local git hooks, and the
 local release scanner all import this module, so their rules cannot drift.
 
 What lives here:
@@ -14,6 +14,10 @@ What lives here:
   threats, roadmap criteria, plan numbers, planning artifact names).
 - COMMIT_SCOPE_RE: conventional-commit subjects whose scope is a phase or plan
   number.
+- FLAGSHIP_RE: the internal flagship shorthand (a letter F and a digit 1-4) as
+  a word or as a name prefix with "-", "_", or "/". Public names describe the
+  use case instead. Checked in paths, file content, commit messages, and ref
+  names; lock files are exempt (FLAGSHIP_EXEMPT_NAMES).
 
 What does not live here: private terms. This repository never stores them, not
 even as string fragments. They are read at run time from a local file named by
@@ -109,11 +113,19 @@ COMMIT_SCOPE_RE = re.compile(
     r"^[a-z]+\(\d{1,2}(?:\.\d+)?" + r"(?:-\d{2})?\)!?:", re.IGNORECASE | re.MULTILINE
 )
 
+# Case-insensitive. "\b" before the letter keeps longer words and hex runs out
+# (an interface name such as "xif2_crc" or a digest does not match); "_" is
+# listed because it is a word character, so "\b" alone would miss it.
+FLAGSHIP_RE = re.compile(r"\b[Ff][1-4](?:\b|_)")
+# File names whose content the flagship check skips: lock files address
+# packages by hash, and their two-hex-digit URL folders can look like the label.
+FLAGSHIP_EXEMPT_NAMES = frozenset({"uv.lock"})
+
 BINARY_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".gif", ".ico", ".woff", ".woff2"})
 
 # Files that cannot avoid fragment-built internal names in a way the content
 # checks would still flag. Keep this list minimal.
-SELF_EXCLUDED = frozenset({"f2-closed-loop/tests/test_public_tree.py"})
+SELF_EXCLUDED = frozenset({"closed-loop-incident-handling/tests/test_public_tree.py"})
 
 # Third-party files vendored byte for byte, with the SHA-256 of the exact bytes
 # (also in their PROVENANCE.txt and pinned again by test). Their numbers and
@@ -122,10 +134,10 @@ SELF_EXCLUDED = frozenset({"f2-closed-loop/tests/test_public_tree.py"})
 # content matches the pinned hash; any other content gets every check. Keep
 # this list minimal.
 VENDORED: dict = {
-    "f2-closed-loop/vendor/tmf/TMF642_Alarm_v5.0.1.oas.yaml": "821c35c1783a2eedf191556eef983c9cccd3af3c274199efda537da2dafa46ca",
-    "f2-closed-loop/vendor/tmf/TMF621-Trouble_Ticket-v5.0.1.oas.yaml": "dd3d242c643d132833c9a883c562bb56401ad3ef9e79c942a1f987e950be5017",
-    "f2-closed-loop/vendor/tmf/TMF628-Performance-v4.0.0.swagger.json": "d37ffc0428da21b2797c12cc61e91387e6b790cc793974c1aac4cf5175fd70d8",
-    "f2-closed-loop/vendor/tmf/TMF639-Resource_Inventory_Management-v5.0.0.oas.yaml": "60f1bd928326d8cf50bbfe6f6fada952005588c2598f63d72ae8c07d2048b881",
+    "closed-loop-incident-handling/vendor/tmf/TMF642_Alarm_v5.0.1.oas.yaml": "821c35c1783a2eedf191556eef983c9cccd3af3c274199efda537da2dafa46ca",
+    "closed-loop-incident-handling/vendor/tmf/TMF621-Trouble_Ticket-v5.0.1.oas.yaml": "dd3d242c643d132833c9a883c562bb56401ad3ef9e79c942a1f987e950be5017",
+    "closed-loop-incident-handling/vendor/tmf/TMF628-Performance-v4.0.0.swagger.json": "d37ffc0428da21b2797c12cc61e91387e6b790cc793974c1aac4cf5175fd70d8",
+    "closed-loop-incident-handling/vendor/tmf/TMF639-Resource_Inventory_Management-v5.0.0.oas.yaml": "60f1bd928326d8cf50bbfe6f6fada952005588c2598f63d72ae8c07d2048b881",
 }
 
 
@@ -220,6 +232,16 @@ def forbidden_path(path: str) -> bool:
     return bool(FORBIDDEN_PATH_RE.search(path))
 
 
+def flagship_path(path: str) -> bool:
+    """True when a path carries the internal flagship shorthand."""
+    return bool(FLAGSHIP_RE.search(path))
+
+
+def flagship_exempt(name: str) -> bool:
+    """True for files whose content the flagship check skips (FLAGSHIP_EXEMPT_NAMES)."""
+    return Path(name).name in FLAGSHIP_EXEMPT_NAMES
+
+
 def _strip_allowed(line: str, allow: tuple) -> str:
     for item in allow:
         line = re.sub(re.escape(item), "", line, flags=re.IGNORECASE)
@@ -253,12 +275,18 @@ def term_number(text: str, extra: Optional[ExtraTerms]) -> Optional[int]:
 
 
 def scan_text(
-    text: str, extra: Optional[ExtraTerms] = None, *, joined: bool = True, vendored: bool = False
+    text: str,
+    extra: Optional[ExtraTerms] = None,
+    *,
+    joined: bool = True,
+    vendored: bool = False,
+    flagship: bool = True,
 ) -> list:
-    """Return (lineno, kind, match) hits; kind is "term", "mention", or "planning-id".
+    """Return (lineno, kind, match) hits; kind is "term", "mention", "planning-id", or "flagship-label".
 
     Term hits report "private term #<n>", never the term text. vendored=True
-    (files in VENDORED) runs the term check only.
+    (files in VENDORED) runs the term check only. flagship=False skips the
+    flagship check (files in FLAGSHIP_EXEMPT_NAMES).
     """
     hits: list = []
     for lineno, line in enumerate(text.splitlines(), 1):
@@ -279,6 +307,10 @@ def scan_text(
         m = PLANNING_ID_RE.search(line)
         if m:
             hits.append((lineno, "planning-id", m.group(0)))
+        if flagship:
+            m = FLAGSHIP_RE.search(line)
+            if m:
+                hits.append((lineno, "flagship-label", m.group(0)))
     return hits
 
 

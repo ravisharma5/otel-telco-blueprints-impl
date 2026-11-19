@@ -1,0 +1,77 @@
+---
+# Execution environment for the gate jobs and the runner API.
+#
+# Build from closed-loop-incident-handling/:
+#   ansible-builder build -f ee/execution-environment.yml -t closed-loop-ee \
+#     --container-runtime podman --context <a folder outside the repo>
+#
+# The base is plain UBI 9, pinned by its multi-arch manifest list digest, so
+# the image builds without a subscription. With an Ansible Automation Platform
+# subscription, use registry.redhat.io/ansible-automation-platform-26/ee-minimal-rhel9
+# as the base instead; it already carries ansible-core and ansible-runner.
+#
+# Layout inside the image:
+#   /runner/project  the ansible/ folder, as an automation controller project
+#                    sync lays it out: playbooks at the root, roles/ and
+#                    collections/ beside them, ansible.cfg in the root
+#   /runner/app      the runner API (services/runner, services/common), the
+#                    workflow graph, schemas, the vendored gate schema, run
+#                    profiles, and the tape set version; /runner/app/ansible
+#                    points at /runner/project so profile paths resolve
+version: 3
+
+images:
+  base_image:
+    name: registry.access.redhat.com/ubi9/ubi:9.9@sha256:1e9f0ed9fceafb40878bc1705ff124aa150e3fed873f18c42cdc2dded319e0a8
+
+dependencies:
+  python_interpreter:
+    package_system: python3.12
+    python_path: /usr/bin/python3.12
+  ansible_core:
+    package_pip: ansible-core==2.18.20
+  ansible_runner:
+    package_pip: ansible-runner==2.4.3
+  galaxy:
+    collections:
+      - name: ansible.utils
+        version: "6.1.1"
+  python: requirements.txt
+
+additional_build_files:
+  - src: ../ansible
+    dest: project
+  # A folder's contents land in dest, so each dest names the folder.
+  - src: ../services/runner
+    dest: app/services/runner
+  - src: ../services/common
+    dest: app/services/common
+  - src: ../workflow
+    dest: app/workflow
+  - src: ../schemas
+    dest: app/schemas
+  - src: ../vendor
+    dest: app/vendor
+  - src: ../config
+    dest: app/config
+  - src: ../tapes/VERSION
+    dest: app/tapes
+
+additional_build_steps:
+  append_final:
+    - COPY _build/project /runner/project
+    - COPY _build/app /runner/app
+    # Keep only the in-tree collection in the project; ansible.utils comes from
+    # the image's default collection path. Drop local caches.
+    - >-
+      RUN rm -rf /runner/project/collections/ansible_collections/ansible
+      /runner/project/collections/ansible_collections/*.info
+      /runner/project/.ansible
+      && find /runner -name __pycache__ -type d -prune -exec rm -rf {} +
+      && ln -s /runner/project /runner/app/ansible
+      && chgrp -R 0 /runner && chmod -R g=u /runner
+    - ENV PYTHONPATH=/runner/app/services CLOSED_LOOP_PROFILE=config/compose.yml CLOSED_LOOP_BIND_HOST=0.0.0.0
+    - WORKDIR /runner/project
+
+options:
+  user: "1001"

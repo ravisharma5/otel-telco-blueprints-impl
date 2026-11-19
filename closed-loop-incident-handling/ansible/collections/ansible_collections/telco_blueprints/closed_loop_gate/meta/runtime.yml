@@ -1,0 +1,3 @@
+---
+# Oldest ansible-core the filters are tested on (make closed-loop-test-cores).
+requires_ansible: ">=2.16.0"

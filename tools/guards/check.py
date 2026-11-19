@@ -114,6 +114,9 @@ class Report:
         if patterns.forbidden_path(name):
             self.hit(where, "internal path", name)
             return True
+        if patterns.flagship_path(name):
+            self.hit(where, "flagship label in path", name)
+            return True
         return False
 
     def content(self, where: str, name: str, data: bytes, extra) -> None:
@@ -129,7 +132,16 @@ class Report:
         except UnicodeDecodeError:
             self.hit(where, "unreadable content", "(binary or non-UTF-8 text in a non-binary file type)")
             return
-        self.text_hits(where, patterns.scan_text(text, extra, joined=True, vendored=patterns.is_vendored(name, data)))
+        self.text_hits(
+            where,
+            patterns.scan_text(
+                text,
+                extra,
+                joined=True,
+                vendored=patterns.is_vendored(name, data),
+                flagship=not patterns.flagship_exempt(name),
+            ),
+        )
 
     def exit_code(self) -> int:
         return 1 if self.hits else 0

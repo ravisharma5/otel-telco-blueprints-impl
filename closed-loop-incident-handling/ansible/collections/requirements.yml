@@ -1,0 +1,7 @@
+---
+# Collections the job playbooks need besides the in-tree telco_blueprints.closed_loop_gate.
+# `make closed-loop-collections` installs them next to the playbooks, as an AAP project
+# sync does from this file. The installed copy is not committed.
+collections:
+  - name: ansible.utils
+    version: "6.1.1"

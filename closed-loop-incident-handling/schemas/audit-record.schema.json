@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://otel-telco-blueprints.invalid/closed-loop/schemas/audit-record.schema.json",
+  "title": "Closed-loop audit record",
+  "description": "One record per action request, written by the audit job at the end of the workflow. A failed record leads with the failure.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "request_id", "correlation_id", "gate_decision", "approver", "jobs", "verify", "rollback",
+    "alarm_clear", "ticket", "result", "failure_first_summary"
+  ],
+  "properties": {
+    "request_id": { "$ref": "#/$defs/id" },
+    "correlation_id": { "$ref": "#/$defs/id" },
+    "gate_decision": {
+      "description": "The gate decision (validated in full against vendor/decision-gate.schema.json), or null when the request was rejected before the gate.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["kind", "outcome"],
+          "properties": {
+            "kind": { "const": "gate_decision" },
+            "outcome": { "enum": ["LOOK", "NOTIFY", "REVIEW", "ACT", "STOP"] }
+          }
+        }
+      ]
+    },
+    "approver": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["role", "decision", "decided_at"],
+          "properties": {
+            "role": { "type": "string", "minLength": 1 },
+            "decision": { "enum": ["approve", "reject", "timeout"] },
+            "decided_at": { "type": "string", "minLength": 1 }
+          }
+        }
+      ]
+    },
+    "jobs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["job", "status", "detail"],
+        "properties": {
+          "job": { "type": "string", "minLength": 1 },
+          "status": { "enum": ["success", "failed", "skipped"] },
+          "detail": { "type": "string" }
+        }
+      }
+    },
+    "verify": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "read_back"],
+          "properties": {
+            "status": { "enum": ["success", "failed"] },
+            "read_back": { "type": "object" }
+          }
+        }
+      ]
+    },
+    "rollback": { "$ref": "#/$defs/status_or_null" },
+    "alarm_clear": { "$ref": "#/$defs/status_or_null" },
+    "ticket": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "action"],
+      "properties": {
+        "id": { "type": ["string", "null"], "pattern": "^[a-z]+(-[0-9]{4})+$" },
+        "action": { "enum": ["created", "commented", "none"] }
+      }
+    },
+    "result": {
+      "description": "executed: ACT or approved REVIEW with run and verify success. routed_to_human: REVIEW rejected or timed out. blocked: STOP or rejected before the gate. no_change: LOOK, or NOTIFY (ticket write only). failed: any failed job.",
+      "enum": ["executed", "routed_to_human", "blocked", "no_change", "failed"]
+    },
+    "failure_first_summary": { "type": "string", "minLength": 1 }
+  },
+  "if": { "properties": { "result": { "const": "failed" } } },
+  "then": { "properties": { "failure_first_summary": { "pattern": "^Failed:" } } },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$", "not": { "pattern": "\\n" } },
+    "status_or_null": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status"],
+          "properties": { "status": { "enum": ["success", "failed", "skipped"] } }
+        }
+      ]
+    }
+  }
+}

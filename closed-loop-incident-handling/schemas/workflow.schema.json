@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://otel-telco-blueprints.invalid/closed-loop/schemas/workflow.schema.json",
+  "title": "Closed-loop gate workflow graph",
+  "description": "AAP-shaped workflow: job, approval, and check nodes linked on success, failure, or always. Paths are relative to ansible/. Graph references (unique identifiers, existing link targets) are checked by services/common/workflow_check.py.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "nodes"],
+  "properties": {
+    "name": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "nodes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/node" } }
+  },
+  "$defs": {
+    "ident": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+    "links": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/ident" } },
+    "playbook": { "type": "string", "pattern": "^[A-Za-z0-9_{}. -]+\\.yml$" },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["identifier", "type"],
+      "properties": {
+        "identifier": { "$ref": "#/$defs/ident" },
+        "type": { "enum": ["job", "approval", "check"] },
+        "job": { "$ref": "#/$defs/playbook" },
+        "offline_job": { "$ref": "#/$defs/playbook" },
+        "role": { "type": "string", "minLength": 1 },
+        "timeout": { "type": "integer", "minimum": 1 },
+        "extra_vars": { "type": "object" },
+        "success": { "$ref": "#/$defs/links" },
+        "failure": { "$ref": "#/$defs/links" },
+        "always": { "$ref": "#/$defs/links" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "job" } } },
+          "then": {
+            "required": ["job"],
+            "not": { "anyOf": [{ "required": ["offline_job"] }, { "required": ["role"] }, { "required": ["timeout"] }] }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "approval" } } },
+          "then": { "required": ["offline_job", "role", "timeout"], "not": { "required": ["job"] } }
+        },
+        {
+          "if": { "properties": { "type": { "const": "check" } } },
+          "then": {
+            "required": ["job", "extra_vars"],
+            "properties": {
+              "job": { "const": "check_outcome.yml" },
+              "extra_vars": {
+                "oneOf": [
+                  { "required": ["expect"], "properties": { "expect": { "$ref": "#/$defs/label" } } },
+                  { "required": ["expect_any"], "properties": { "expect_any": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/label" } } } }
+                ]
+              }
+            },
+            "not": { "anyOf": [{ "required": ["offline_job"] }, { "required": ["role"] }, { "required": ["timeout"] }] }
+          }
+        }
+      ]
+    },
+    "label": { "enum": ["LOOK", "NOTIFY", "REVIEW", "ACT", "STOP"] }
+  }
+}

@@ -15,7 +15,7 @@ Third-party material
   Trouble Ticket v5.0.1, TMF628 Performance Management v4.0.0, TMF639 Resource
   Inventory Management v5.0.0), copied byte for byte from the tmforum-apis
   GitHub repositories under the Apache License 2.0. Files, source commits, and
-  SHA-256 hashes: f2-closed-loop/vendor/tmf/PROVENANCE.txt.
+  SHA-256 hashes: closed-loop-incident-handling/vendor/tmf/PROVENANCE.txt.
 - The ticket mock is adapted from an earlier mock by the same author,
-  relicensed under Apache-2.0 (f2-closed-loop/services/mocks/tmf621.py and
-  f2-closed-loop/tests/mocks/test_tmf621.py).
+  relicensed under Apache-2.0 (closed-loop-incident-handling/services/mocks/tmf621.py and
+  closed-loop-incident-handling/tests/mocks/test_tmf621.py).

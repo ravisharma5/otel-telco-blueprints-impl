@@ -7,7 +7,7 @@ not OpenTelemetry.
 
 | Folder | Blueprint | What it holds |
 |---|---|---|
-| [f2-closed-loop](f2-closed-loop/) | [Closed-loop incident handling](https://ravisharma5.github.io/otel-telco-blueprints/recipes/agentic-operations/closed-loop-incident-handling/) | A governed closed loop: an agent proposes action requests, a decision gate and an Ansible workflow decide and act, and an offline replay on recorded labels and stateful mocks checks the result. Start with the [quickstart](f2-closed-loop/README.md#quickstart) |
+| [closed-loop-incident-handling](closed-loop-incident-handling/) | [Closed-loop incident handling](https://ravisharma5.github.io/otel-telco-blueprints/recipes/agentic-operations/closed-loop-incident-handling/) | A governed closed loop: an agent proposes action requests, a decision gate and an Ansible workflow decide and act, and an offline replay on recorded labels and stateful mocks checks the result. Start with the [quickstart](closed-loop-incident-handling/README.md#quickstart) |
 
 Red Hat products show how the solution works. Any component can be replaced.
 This repository makes no product support claims.

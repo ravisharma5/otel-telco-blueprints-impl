@@ -1,0 +1,24 @@
+---
+# Restore the pre-action snapshot, then read the object back and compare.
+- name: Restore the snapshot
+  ansible.builtin.uri:
+    url: "{{ device_url }}/device/{{ pb_params.device | urlencode }}/restore"
+    method: POST
+    body_format: json
+    headers:
+      Authorization: "Bearer {{ lookup('ansible.builtin.env', 'CLOSED_LOOP_WRITE_TOKEN') }}"
+    body:
+      snapshot_id: "{{ pb_snapshot_id }}"
+    status_code: 200
+    timeout: "{{ decision_timeout_s | default(10) | int }}"
+  no_log: true
+
+- name: Read the object back
+  ansible.builtin.include_tasks: read.yml
+
+- name: Check the object matches the read-back from before the change
+  ansible.builtin.assert:
+    that:
+      - pb_bgp_soft_reset_read_back == pb_pre_state
+    fail_msg: the restored object does not match its state before the change
+    quiet: true

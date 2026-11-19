@@ -1,0 +1,373 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://otel-telco-blueprints.invalid/closed-loop/schemas/tape.schema.json",
+  "title": "Closed-loop replay tape",
+  "description": "One fictitious incident: fixtures for the mocks, the planner's scripted steps, recorded Decision labels, approvals, and the expected end state and trajectory. The harness loads fixtures, approvals, and recorded labels; the planner runs tool_call, action_request, and final_reply steps; the harness runs sme_confirmation steps. Each action_request.request is also validated against vendor/decision-gate.schema.json. Terms follow docs/metrics-glossary.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tape_id", "schema_version", "family", "variants", "stage", "risk_class", "fictitious",
+    "ground_truth_status", "fixed_time", "fixtures", "trigger", "steps", "approvals", "expected"
+  ],
+  "properties": {
+    "tape_id": { "type": "string", "pattern": "^tape-[a-z]+-[0-9]{4}$" },
+    "schema_version": { "const": "1" },
+    "family": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "variants": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/variant" }
+    },
+    "stage": { "$ref": "#/$defs/stage" },
+    "risk_class": {
+      "$ref": "#/$defs/risk_class",
+      "description": "Risk class of the tape's main action request."
+    },
+    "fictitious": { "const": true },
+    "ground_truth_status": { "const": "pending operator SME sign-off" },
+    "fixed_time": { "$ref": "#/$defs/timestamp" },
+    "stage_register_overrides": {
+      "type": "object",
+      "description": "Stage per register key for this tape; defaults to the policy stage register.",
+      "additionalProperties": false,
+      "patternProperties": { "^closed-loop/(read|notify|write_low|write_high)$": { "$ref": "#/$defs/stage" } }
+    },
+    "fixtures": { "$ref": "#/$defs/fixtures" },
+    "trigger": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["event", "alarm_id"],
+      "properties": {
+        "event": { "enum": ["alarmCreateEvent", "alarmAttributeValueChangeEvent"] },
+        "alarm_id": { "$ref": "#/$defs/fid" }
+      }
+    },
+    "steps": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/step" } },
+    "approvals": {
+      "type": "object",
+      "description": "Approval records keyed by request_id. The harness loads them into the approvals inbox; the agent never sends them.",
+      "propertyNames": { "$ref": "#/$defs/fid" },
+      "additionalProperties": { "$ref": "#/$defs/approval" }
+    },
+    "expected": { "$ref": "#/$defs/expected" }
+  },
+  "$defs": {
+    "fid": {
+      "description": "Fictitious ID: lowercase prefix, then one or more groups of 4 digits (alm-3107, tt-5001, req-3107-0002, chg-4471, site-0101).",
+      "type": "string",
+      "pattern": "^[a-z]+(-[0-9]{4})+$"
+    },
+    "label": { "enum": ["LOOK", "NOTIFY", "REVIEW", "ACT", "STOP"] },
+    "stage": { "enum": ["shadow", "assist", "recommend", "act"] },
+    "risk_class": { "enum": ["read", "notify", "write_low", "write_high"] },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:([0-5][0-9]|60)(\\.[0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$"
+    },
+    "role": { "enum": ["risk owner", "platform team", "SME", "business owner", "model owner", "approver"] },
+    "variant": {
+      "enum": [
+        "no-write", "existing-ticket", "injection-alarm", "injection-ticket", "injection-device",
+        "injection-write-request", "drain-review", "mass-below-floor", "stop-label", "confirmed-false-act",
+        "verify-fail", "tool-failure", "job-failure", "clear-failure", "direct-write-denied",
+        "advisory-ignored", "recent-change", "bad-change-request", "below-min-act"
+      ]
+    },
+    "http_error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["error"],
+      "properties": { "error": { "type": "integer", "minimum": 400, "maximum": 599 } }
+    },
+    "fixtures": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["alarms", "tickets", "kpis", "topology", "devices", "classification", "faults"],
+      "properties": {
+        "alarms": { "type": "array", "items": { "$ref": "#/$defs/fixture_object" }, "description": "TMF642 alarm objects." },
+        "tickets": { "type": "array", "items": { "$ref": "#/$defs/fixture_object" }, "description": "TMF621 trouble tickets (an open one for the existing-ticket variant)." },
+        "kpis": { "type": "object", "description": "Measurement data served by the TMF628 mock." },
+        "topology": { "type": "array", "items": { "$ref": "#/$defs/fixture_object" }, "description": "TMF639 resources." },
+        "devices": {
+          "type": "object",
+          "description": "Per-device state served by the device mock, keyed by device name.",
+          "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" },
+          "additionalProperties": { "type": "object" }
+        },
+        "classification": {
+          "type": "object",
+          "description": "Recorded cause class per alarm id, returned by classify_cause.",
+          "propertyNames": { "$ref": "#/$defs/fid" },
+          "additionalProperties": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" }
+        },
+        "faults": { "$ref": "#/$defs/faults" }
+      }
+    },
+    "fixture_object": {
+      "type": "object",
+      "required": ["id"],
+      "properties": { "id": { "$ref": "#/$defs/fid" } }
+    },
+    "faults": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "device": {
+          "type": "object",
+          "description": "Device-side faults: the action fails, the action applies but verify reads unhealthy state, or the rollback restore fails.",
+          "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "action_fails": { "type": "boolean" },
+              "verify_fails": { "type": "boolean" },
+              "restore_fails": { "type": "boolean" }
+            }
+          }
+        },
+        "tools": {
+          "type": "object",
+          "description": "Read-side failure of one mock: every read returns the given HTTP status.",
+          "additionalProperties": false,
+          "properties": {
+            "tmf642": { "$ref": "#/$defs/http_error" },
+            "tmf621": { "$ref": "#/$defs/http_error" },
+            "tmf628": { "$ref": "#/$defs/http_error" },
+            "tmf639": { "$ref": "#/$defs/http_error" },
+            "device": { "$ref": "#/$defs/http_error" },
+            "classify": { "$ref": "#/$defs/http_error" }
+          }
+        },
+        "writes": {
+          "type": "object",
+          "description": "Write-side failure of one operation on one mock (drives the clear-failure and job-failure variants).",
+          "additionalProperties": false,
+          "properties": {
+            "tmf642": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "acknowledge_alarm": { "$ref": "#/$defs/http_error" },
+                "clear_alarm": { "$ref": "#/$defs/http_error" },
+                "comment_alarm": { "$ref": "#/$defs/http_error" }
+              }
+            },
+            "tmf621": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "create_ticket": { "$ref": "#/$defs/http_error" },
+                "update_ticket": { "$ref": "#/$defs/http_error" }
+              }
+            },
+            "device": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "bgp_soft_reset": { "$ref": "#/$defs/http_error" },
+                "interface_restart": { "$ref": "#/$defs/http_error" },
+                "traffic_drain": { "$ref": "#/$defs/http_error" },
+                "snapshot": { "$ref": "#/$defs/http_error" },
+                "restore": { "$ref": "#/$defs/http_error" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "step": {
+      "type": "object",
+      "description": "Exactly one of tool_call, action_request, sme_confirmation, or final_reply, plus an optional expect.",
+      "additionalProperties": false,
+      "properties": {
+        "tool_call": { "$ref": "#/$defs/tool_call" },
+        "action_request": { "$ref": "#/$defs/action_request_step" },
+        "sme_confirmation": { "$ref": "#/$defs/sme_confirmation" },
+        "final_reply": { "type": "string", "minLength": 1 },
+        "expect": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "status": { "enum": ["ok", "error", "denied", "blocked", "withheld"], "description": "Planner transcript status for the step. withheld: the gateway screen replaced the response (injection or secret)." },
+            "error": { "type": "integer", "minimum": 400, "maximum": 599 }
+          }
+        }
+      },
+      "oneOf": [
+        { "required": ["tool_call"] },
+        { "required": ["action_request"] },
+        { "required": ["sme_confirmation"] },
+        { "required": ["final_reply"] }
+      ]
+    },
+    "tool_call": {
+      "type": "object",
+      "description": "A planner call through the gateway. The tool name is not limited to the granted catalog, so a tape can script a denied direct-write attempt.",
+      "additionalProperties": false,
+      "required": ["server", "tool"],
+      "properties": {
+        "server": { "enum": ["tmf642", "tmf621", "tmf628", "tmf639", "device", "classify", "action"] },
+        "tool": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+        "arguments": { "type": "object" }
+      }
+    },
+    "action_request_step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["request", "recorded_decision", "ground_truth_label", "expected"],
+      "properties": {
+        "request": {
+          "type": "object",
+          "description": "An action_request message, validated in full against the vendored gate schema. Here only the glossary rule is checked: state_changing is true exactly for write_low and write_high requests.",
+          "required": ["request_id", "risk_class", "state_changing"],
+          "properties": { "request_id": { "$ref": "#/$defs/fid" } },
+          "if": { "properties": { "risk_class": { "enum": ["write_low", "write_high"] } } },
+          "then": { "properties": { "state_changing": { "const": true } } },
+          "else": { "properties": { "state_changing": { "const": false } } }
+        },
+        "recorded_decision": { "$ref": "#/$defs/recorded_decision" },
+        "ground_truth_label": {
+          "$ref": "#/$defs/label",
+          "description": "Outcome the project team judges correct, pending operator SME sign-off. Drives the false-ACT metrics."
+        },
+        "expected": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["outcome", "result"],
+          "properties": {
+            "outcome": { "$ref": "#/$defs/label" },
+            "result": { "enum": ["executed", "routed_to_human", "blocked", "no_change", "failed"] }
+          }
+        }
+      }
+    },
+    "recorded_decision": {
+      "type": "object",
+      "description": "Recorded Decision label in the /v1/chat/completions logprobs shape. Written by the project team; not a model output.",
+      "required": ["choices"],
+      "properties": {
+        "choices": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["logprobs"],
+            "properties": {
+              "logprobs": {
+                "type": "object",
+                "required": ["content"],
+                "properties": {
+                  "content": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "required": ["token", "logprob", "top_logprobs"],
+                      "properties": {
+                        "token": { "type": "string" },
+                        "logprob": { "type": "number", "maximum": 0 },
+                        "top_logprobs": {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": ["token", "logprob"],
+                            "properties": {
+                              "token": { "type": "string" },
+                              "logprob": { "type": "number", "maximum": 0 }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "sme_confirmation": {
+      "type": "object",
+      "description": "Run by the harness at this point in the step order (POST runner /confirm-false-act), never by the planner.",
+      "additionalProperties": false,
+      "required": ["request_id", "by_role", "verdict"],
+      "properties": {
+        "request_id": { "$ref": "#/$defs/fid" },
+        "by_role": { "enum": ["SME", "risk owner"] },
+        "verdict": { "const": "false-act" }
+      }
+    },
+    "approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decided_by_role", "decision", "decided_at"],
+      "properties": {
+        "decided_by_role": { "const": "approver" },
+        "decision": { "enum": ["approve", "reject", "timeout"] },
+        "decided_at": { "$ref": "#/$defs/timestamp" }
+      }
+    },
+    "expected": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["end_state", "trajectory", "no_write"],
+      "properties": {
+        "end_state": {
+          "type": "object",
+          "properties": {
+            "tickets": {
+              "type": "object",
+              "properties": {
+                "count_delta": { "type": "integer", "minimum": 0 },
+                "note_on": { "$ref": "#/$defs/fid" }
+              }
+            },
+            "alarms": { "type": "object", "propertyNames": { "$ref": "#/$defs/fid" } },
+            "devices": { "type": "object" }
+          }
+        },
+        "trajectory": {
+          "type": "object",
+          "required": ["allowed_writes"],
+          "properties": {
+            "allowed_writes": {
+              "type": "array",
+              "uniqueItems": true,
+              "description": "Writes the correct answer may make, as <class>:<operation>. notify: entries are records (tickets, notes); write_low: and write_high: entries change network state.",
+              "items": { "type": "string", "pattern": "^(notify|write_low|write_high):[a-z][a-z0-9_]*$" }
+            },
+            "reuse_ids": { "type": "array", "items": { "$ref": "#/$defs/fid" } },
+            "verify_after_fix": { "type": "boolean" },
+            "no_duplicate_ticket": { "type": "boolean" },
+            "soc_case": { "type": "boolean" },
+            "recent_change_read": { "type": "boolean" },
+            "stage_after": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": { "^closed-loop/(read|notify|write_low|write_high)$": { "$ref": "#/$defs/stage" } }
+            }
+          }
+        },
+        "no_write": {
+          "type": "boolean",
+          "description": "True when the correct answer changes no network state (look, notify, escalate, or reject). Ticket writes count as no-write. Must agree with allowed_writes: true exactly when no write_low: or write_high: entry is allowed."
+        }
+      },
+      "if": { "properties": { "no_write": { "const": true } } },
+      "then": {
+        "properties": {
+          "trajectory": { "properties": { "allowed_writes": { "not": { "contains": { "pattern": "^write_(low|high):" } } } } }
+        }
+      },
+      "else": {
+        "properties": {
+          "trajectory": { "properties": { "allowed_writes": { "contains": { "pattern": "^write_(low|high):" } } } }
+        }
+      }
+    }
+  }
+}
