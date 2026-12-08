@@ -1,0 +1,34 @@
+---
+# A skip-table rule decides the request: no label is read and no Decision
+# call runs. The gate decision records decision_call skipped and the rule.
+- name: Build the gate decision from the skip-table rule
+  ansible.builtin.set_fact:
+    gate_decision: >-
+      {{ gate_request
+         | telco_blueprints.closed_loop_gate.build_gate_decision(
+             (gate_skip_rule | telco_blueprints.closed_loop_gate.skipped_decision(gate_ceiling)),
+             gate_ceiling, gate_policy, none,
+             gate_decided_at, 'dec-' ~ (gate_request.request_id | hash('sha1'))[:16]) }}
+  vars:
+    gate_decided_at: "{{ gate_fixed_time | default(now(utc=true, fmt='%Y-%m-%dT%H:%M:%SZ')) }}"
+
+- name: Check the skipped gate decision against the schema (a failure here is a bug)
+  ansible.utils.validate:
+    data: "{{ gate_decision }}"
+    criteria: "{{ gate_schema }}"
+    engine: ansible.utils.jsonschema
+  vars:
+    ansible_validate_jsonschema_draft: "2020-12"
+
+- name: Publish the skipped gate decision to downstream workflow nodes
+  ansible.builtin.set_stats:
+    data: >-
+      {{ {'gate_decision': gate_decision,
+          'gate_outcome': gate_decision.outcome,
+          'gate_rejection': none,
+          'label_mass': none,
+          'required_approver': gate_decision.required_approver} }}
+    per_host: false
+
+- name: End the gate job after a decision by rule
+  ansible.builtin.meta: end_play

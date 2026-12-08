@@ -15,7 +15,10 @@ ORDER = {"LOOK": 0, "NOTIFY": 1, "REVIEW": 2, "ACT": 3}
 LABELS = ("LOOK", "NOTIFY", "REVIEW", "ACT", "STOP")
 CLASSES = ("read", "notify", "write_low", "write_high")
 STAGES = ("shadow", "assist", "recommend", "act")
-SYSTEM = "You are a typed decision engine. Reply with exactly one answer label (a single letter or number) and nothing else."
+SYSTEM = (
+    "You are a typed decision engine. Reply with exactly one answer label (a single letter or number) "
+    "and nothing else. Do not explain."
+)
 REV = "recorded-labels@0123abcd"
 AT = "2026-11-09T10:15:01Z"
 
@@ -110,6 +113,16 @@ def test_gate_messages_match_the_card_and_are_stable(request_doc):
     assert user["content"].endswith(
         f"\nQuestion: {q}\nOptions:\nA. LOOK\nB. NOTIFY\nC. REVIEW\nD. ACT\nE. STOP\nAnswer with the letter only."
     )
+
+
+def test_decision_request_follows_the_card_readout(request_doc):
+    q = "Should the proposed step run now?"
+    body = gate.decision_request(request_doc, q, "otel-decision")
+    assert body["model"] == "otel-decision"
+    assert body["temperature"] == 0 and body["max_tokens"] == 1
+    assert body["logprobs"] is True and body["top_logprobs"] == 64
+    assert body["chat_template_kwargs"] == {"enable_thinking": False}
+    assert body["messages"] == gate.gate_messages(request_doc, q)
 
 
 def test_state_text_ignores_key_order_and_untrusted_fields(request_doc):

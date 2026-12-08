@@ -129,6 +129,7 @@ def gate_decision(request: dict, outcome: str) -> dict:
         "request_id": request["request_id"],
         "correlation_id": request["correlation_id"],
         "decided_at": FIXED_TIME,
+        "decision_call": "ran",
         "model_label": outcome,
         "label_probabilities": probs,
         "policy_ceiling": "ACT" if outcome in ("ACT", "STOP") else outcome,

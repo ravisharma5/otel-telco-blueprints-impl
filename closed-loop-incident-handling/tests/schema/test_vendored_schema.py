@@ -34,3 +34,50 @@ def test_outcome_above_label_fails():
     bad = clone(load_sample("gate-decision.json"))
     bad["outcome"] = "ACT"  # label REVIEW, ceiling REVIEW
     assert errors("decision-gate", bad)
+
+
+def test_skipped_decision_sample_validates():
+    assert errors("decision-gate", load_sample("gate-decision-skipped.json")) == []
+
+
+def test_ran_decision_needs_model_fields_and_no_skip_rule():
+    ran = load_sample("gate-decision.json")
+    for field in ("model_label", "label_probabilities", "model_revision"):
+        bad = clone(ran)
+        del bad[field]
+        assert errors("decision-gate", bad), field
+    with_rule = clone(ran)
+    with_rule["skip_rule"] = "write_high capped at REVIEW"
+    assert errors("decision-gate", with_rule)
+
+
+def test_skipped_decision_needs_a_rule_and_no_model_fields():
+    skipped = load_sample("gate-decision-skipped.json")
+    no_rule = clone(skipped)
+    del no_rule["skip_rule"]
+    assert errors("decision-gate", no_rule)
+    ran = load_sample("gate-decision.json")
+    for field in ("model_label", "label_probabilities", "model_revision"):
+        bad = clone(skipped)
+        bad[field] = ran[field]
+        assert errors("decision-gate", bad), field
+
+
+def test_skipped_decision_is_never_act():
+    act = clone(load_sample("gate-decision-skipped.json"))
+    act["policy_ceiling"] = "ACT"
+    act["outcome"] = "ACT"
+    act["required_approver"] = None
+    assert errors("decision-gate", act)
+
+
+def test_decision_call_is_required():
+    bad = clone(load_sample("gate-decision.json"))
+    del bad["decision_call"]
+    assert errors("decision-gate", bad)
+
+
+def test_tool_results_need_a_hex_sha256():
+    bad = clone(load_sample("gate-action-request.json"))
+    bad["evidence_bundle"]["tool_results"][0]["sha256"] = "not-a-hash"
+    assert errors("decision-gate", bad)

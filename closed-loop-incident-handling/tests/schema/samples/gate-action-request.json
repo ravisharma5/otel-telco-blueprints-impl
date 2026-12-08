@@ -5,6 +5,7 @@
   "correlation_id": "inc-2041",
   "submitted_at": "2026-11-09T10:15:00Z",
   "agent_identity": "noc-triage-agent",
+  "requested_by": "care-agent-0042",
   "capability": "router.restart_interface",
   "risk_class": "write_low",
   "proposed_step": {
@@ -15,6 +16,10 @@
     "observed": [
       "eth1 on r2 shows rising CRC errors since 09:58",
       "Neighbour r3 reports BFD flaps on the r2 link"
+    ],
+    "tool_results": [
+      {"call_id": "call-1", "sha256": "9f2c41d0b7e6a3581c4d2e9f7a6b0c13d5e8f4a2b1c9d7e3f0a6b5c4d2e1f9a8"},
+      {"call_id": "call-2", "sha256": "4b7e2d9a1c6f3e8b0d5a7c2e9f4b1d6a3c8e0f7b2d5a9c4e1f6b3d8a0c7e2f5b"}
     ],
     "conclusion_strength": "correlated",
     "existing_ticket": null,

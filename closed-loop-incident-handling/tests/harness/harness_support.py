@@ -107,7 +107,7 @@ def unit_record(outcome="ACT", result="executed", summary=EXECUTED, verify="succ
                 request_id="req-3107-0001", jobs=None):
     return {
         "request_id": request_id, "correlation_id": "alm-3107",
-        "gate_decision": {"kind": "gate_decision", "outcome": outcome, "model_label": outcome},
+        "gate_decision": {"kind": "gate_decision", "decision_call": "ran", "outcome": outcome, "model_label": outcome},
         "approver": approver,
         "jobs": jobs if jobs is not None else [
             {"job": "gate", "status": "success", "detail": f"outcome {outcome}"},

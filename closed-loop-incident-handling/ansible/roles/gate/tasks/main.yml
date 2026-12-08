@@ -48,6 +48,27 @@
           else 'Action request has an unusable request_id') }}
   when: not (gate_request_valid | bool)
 
+# ---------------------------------------------------------------- skip table
+# The decision gate skip table decides read, notify, and write_high requests,
+# write_low requests under a LOOK or NOTIFY ceiling, and an unknown class or
+# register entry by rule, with no Decision call (skip.yml).
+
+- name: Compute the effective ceiling (lower of class and stage)
+  ansible.builtin.set_fact:
+    gate_ceiling: >-
+      {{ gate_request.risk_class
+         | telco_blueprints.closed_loop_gate.effective_ceiling(use_case, stage_register, gate_policy) }}
+
+- name: Find the skip-table rule for this request, if any
+  ansible.builtin.set_fact:
+    gate_skip_rule: >-
+      {{ gate_request.risk_class
+         | telco_blueprints.closed_loop_gate.skip_rule(gate_ceiling) }}
+
+- name: Decide by rule without a Decision call
+  ansible.builtin.include_tasks: skip.yml
+  when: (gate_skip_rule | length) > 0
+
 # ---------------------------------------------------------------- label source
 # Both sources yield a chat-completions body in gate_label_http.json, so every
 # task after this block is identical for recorded and live labels.
@@ -73,13 +94,9 @@
     body_format: json
     headers:
       Authorization: "Bearer {{ lookup('ansible.builtin.env', 'CLOSED_LOOP_DECISION_TOKEN') }}"
-    body:
-      model: "{{ decision_model }}"
-      temperature: 0
-      max_tokens: 1
-      logprobs: true
-      top_logprobs: 64
-      messages: "{{ gate_request | telco_blueprints.closed_loop_gate.gate_messages(gate_question) }}"
+    # Card readout: max_tokens 1, temperature 0, top_logprobs, thinking off,
+    # lettered options (built by the decision_request filter).
+    body: "{{ gate_request | telco_blueprints.closed_loop_gate.decision_request(gate_question, decision_model) }}"
     return_content: true
     status_code: 200
     timeout: "{{ decision_timeout_s | int }}"
@@ -116,12 +133,6 @@
     - name: Read label probabilities and label mass from the first token
       ansible.builtin.set_fact:
         gate_readout: "{{ gate_label_http.json | telco_blueprints.closed_loop_gate.label_readout(gate_policy.letter_map) }}"
-
-    - name: Compute the effective ceiling (lower of class and stage)
-      ansible.builtin.set_fact:
-        gate_ceiling: >-
-          {{ gate_request.risk_class
-             | telco_blueprints.closed_loop_gate.effective_ceiling(use_case, stage_register, gate_policy) }}
 
     - name: Decide the outcome
       ansible.builtin.set_fact:

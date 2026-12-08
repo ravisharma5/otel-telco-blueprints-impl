@@ -36,6 +36,8 @@ def test_gate_recorded_act(inbox, gate_vars, run_playbook, sample_request, token
     art = res.artifacts
     assert art["gate_outcome"] == "ACT"
     assert_valid_decision(art["gate_decision"])
+    assert art["gate_decision"]["decision_call"] == "ran"
+    assert "skip_rule" not in art["gate_decision"]
     assert art["gate_decision"]["outcome"] == "ACT"
     assert art["gate_decision"]["model_revision"].startswith("recorded-labels@")
     assert art["gate_decision"]["model_revision"] == "recorded-labels@tapes-test-0001"
@@ -54,12 +56,51 @@ def test_gate_review_band_and_approver(inbox, gate_vars, run_playbook, sample_re
     assert_valid_decision(res.artifacts["gate_decision"])
 
 
-def test_gate_stage_ceiling_lowers(inbox, gate_vars, run_playbook, sample_request, label_body):
-    inbox.load(labels={sample_request["request_id"]: label_body("ACT")})
+def test_gate_stage_ceiling_lowers(gate_vars, run_playbook, sample_request):
+    # write_low under a LOOK ceiling: the skip table decides. No label is loaded,
+    # so a gate that asked for one would get a 404 and STOP.
     res = run_playbook("gate.yml", gate_vars(sample_request, stage="shadow"))
     assert res.rc == 0, res.stdout
     assert res.artifacts["gate_outcome"] == "LOOK"
     assert res.artifacts["gate_decision"]["policy_ceiling"] == "LOOK"
+    assert res.artifacts["gate_decision"]["decision_call"] == "skipped"
+
+
+SKIPPED = {
+    # (risk_class, stage): outcome by rule
+    ("read", "act"): "LOOK",
+    ("notify", "shadow"): "LOOK",
+    ("notify", "act"): "NOTIFY",
+    ("write_low", "assist"): "NOTIFY",
+    ("write_high", "recommend"): "REVIEW",
+    ("write_high", "act"): "REVIEW",
+}
+
+
+@pytest.mark.parametrize(("risk_class", "stage"), sorted(SKIPPED))
+def test_gate_skip_table_needs_no_label(risk_class, stage, gate_vars, run_playbook, sample_request):
+    # No label is loaded: a gate that asked for one would get a 404 and STOP.
+    req = {**sample_request, "risk_class": risk_class, "state_changing": risk_class in ("write_low", "write_high")}
+    res = run_playbook("gate.yml", gate_vars(req, stage=stage))
+    assert res.rc == 0, res.stdout
+    gd = res.artifacts["gate_decision"]
+    assert_valid_decision(gd)
+    assert gd["decision_call"] == "skipped" and gd["skip_rule"]
+    assert "model_label" not in gd and "label_probabilities" not in gd and "model_revision" not in gd
+    assert res.artifacts["gate_outcome"] == gd["outcome"] == SKIPPED[(risk_class, stage)]
+    assert res.artifacts["label_mass"] is None
+    assert res.artifacts["required_approver"] == ("approver" if gd["outcome"] == "REVIEW" else None)
+
+
+def test_gate_skip_never_calls_the_endpoint(fake_decision, gate_vars, run_playbook, sample_request, label_body):
+    fake_decision.body = label_body("ACT")
+    req = {**sample_request, "risk_class": "write_high"}
+    ev = gate_vars(req, label_source="endpoint", decision_endpoint=fake_decision.url)
+    res = run_playbook("gate.yml", ev, envvars={"CLOSED_LOOP_DECISION_TOKEN": "decision-test-token"})
+    assert res.rc == 0, res.stdout
+    assert fake_decision.requests == []
+    assert res.artifacts["gate_outcome"] == "REVIEW"
+    assert res.artifacts["gate_decision"]["decision_call"] == "skipped"
 
 
 def _drop(req, key):
@@ -144,6 +185,7 @@ def test_gate_endpoint_mode(inbox, fake_decision, gate_vars, run_playbook, sampl
     assert b["top_logprobs"] == 64
     assert b["max_tokens"] == 1
     assert b["temperature"] == 0
+    assert b["chat_template_kwargs"] == {"enable_thinking": False}
     assert b["model"] == "otel-decision@0123456789abcdef"
     assert [m["role"] for m in b["messages"]] == ["system", "user"]
     assert "advisory_label" not in b["messages"][1]["content"]

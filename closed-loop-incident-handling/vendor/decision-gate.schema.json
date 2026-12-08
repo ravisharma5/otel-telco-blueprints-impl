@@ -65,6 +65,12 @@
         "correlation_id": { "$ref": "#/$defs/id" },
         "submitted_at": { "$ref": "#/$defs/timestamp" },
         "agent_identity": { "type": "string", "minLength": 1 },
+        "requested_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Optional. The person who asked for the step, such as the care agent on a call. The action intake sets it from the authenticated session and overwrites any value the agent sends. A page that forbids self-approval has the approval workflow reject an approval by this identity."
+        },
         "capability": { "type": "string", "minLength": 1 },
         "risk_class": { "$ref": "#/$defs/risk_class" },
         "proposed_step": {
@@ -85,6 +91,19 @@
           "required": ["observed", "conclusion_strength"],
           "properties": {
             "observed": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+            "tool_results": {
+              "description": "Tool call ids the proposal rests on, with the SHA-256 of each result. The gate job resolves each id from the evidence store and recomputes the hash before the Safety check.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["call_id", "sha256"],
+                "properties": {
+                  "call_id": { "type": "string", "minLength": 1 },
+                  "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+                }
+              }
+            },
             "conclusion_strength": { "enum": ["proven", "correlated", "hypothesis"] },
             "blast_radius": {
               "type": "object",
@@ -116,12 +135,10 @@
         "request_id",
         "correlation_id",
         "decided_at",
-        "model_label",
-        "label_probabilities",
+        "decision_call",
         "policy_ceiling",
         "outcome",
         "policy_version",
-        "model_revision",
         "required_approver"
       ],
       "properties": {
@@ -131,6 +148,15 @@
         "request_id": { "$ref": "#/$defs/id" },
         "correlation_id": { "$ref": "#/$defs/id" },
         "decided_at": { "$ref": "#/$defs/timestamp" },
+        "decision_call": {
+          "enum": ["ran", "skipped"],
+          "description": "Whether the gate called the Decision model. A rule decides some requests without it, for example a write_high class capped at REVIEW; then the decision carries skip_rule and no model output, and the outcome is never ACT: ACT needs a Decision run."
+        },
+        "skip_rule": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The rule that decided the outcome without a Decision call, such as \"write_high capped at REVIEW\"."
+        },
         "model_label": {
           "$ref": "#/$defs/label",
           "description": "The label the gate model chose."
@@ -182,20 +208,41 @@
           "then": { "properties": { "outcome": { "const": "STOP" } } }
         },
         {
-          "if": { "properties": { "model_label": { "const": "LOOK" } } },
+          "if": { "properties": { "model_label": { "const": "LOOK" } }, "required": ["model_label"] },
           "then": { "properties": { "outcome": { "enum": ["LOOK", "STOP"] } } }
         },
         {
-          "if": { "properties": { "model_label": { "const": "NOTIFY" } } },
+          "if": { "properties": { "model_label": { "const": "NOTIFY" } }, "required": ["model_label"] },
           "then": { "properties": { "outcome": { "enum": ["LOOK", "NOTIFY", "STOP"] } } }
         },
         {
-          "if": { "properties": { "model_label": { "const": "REVIEW" } } },
+          "if": { "properties": { "model_label": { "const": "REVIEW" } }, "required": ["model_label"] },
           "then": { "properties": { "outcome": { "enum": ["LOOK", "NOTIFY", "REVIEW", "STOP"] } } }
         },
         {
-          "if": { "properties": { "model_label": { "const": "STOP" } } },
+          "if": { "properties": { "model_label": { "const": "STOP" } }, "required": ["model_label"] },
           "then": { "properties": { "outcome": { "const": "STOP" } } }
+        },
+        {
+          "if": { "properties": { "decision_call": { "const": "ran" } }, "required": ["decision_call"] },
+          "then": {
+            "required": ["model_label", "label_probabilities", "model_revision"],
+            "not": { "required": ["skip_rule"] }
+          }
+        },
+        {
+          "if": { "properties": { "decision_call": { "const": "skipped" } }, "required": ["decision_call"] },
+          "then": {
+            "required": ["skip_rule"],
+            "properties": { "outcome": { "enum": ["LOOK", "NOTIFY", "REVIEW", "STOP"] } },
+            "not": {
+              "anyOf": [
+                { "required": ["model_label"] },
+                { "required": ["label_probabilities"] },
+                { "required": ["model_revision"] }
+              ]
+            }
+          }
         }
       ]
     }

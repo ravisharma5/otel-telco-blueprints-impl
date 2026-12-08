@@ -8,8 +8,10 @@
 #   it the deterministic planner still runs.
 # - label_source endpoint: the gate reads the Decision label from
 #   CLOSED_LOOP_DECISION_ENDPOINT through /v1/chat/completions with logprobs (the
-#   label probabilities come from the logprobs). No other Decision endpoint is
-#   used. Set CLOSED_LOOP_DECISION_MODEL to a pinned revision of the Decision
+#   label probabilities come from the logprobs), with max_tokens 1,
+#   temperature 0, top_logprobs, enable_thinking false, and lettered options,
+#   and only for requests the skip table leaves to the Decision call. No other
+#   Decision endpoint is used. Set CLOSED_LOOP_DECISION_MODEL to a pinned revision of the Decision
 #   checkpoint, never a floating "main"; CLOSED_LOOP_DECISION_REVISION records it.
 #
 # Tokens are environment variables only, never values in this file. The

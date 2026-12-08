@@ -3,8 +3,10 @@ argument_specs:
   main:
     short_description: Gate one action request
     description:
-      - Validates the request, reads the Decision label from the configured
-        source, and publishes the gate decision with set_stats.
+      - Validates the request, applies the decision gate skip table, reads
+        the Decision label from the configured source only where the table
+        lets the Decision call run, and publishes the gate decision with
+        set_stats.
       - Every input the agent controls is optional here on purpose. A missing
         or malformed request must end as a fail-closed STOP, not as an
         argument error.

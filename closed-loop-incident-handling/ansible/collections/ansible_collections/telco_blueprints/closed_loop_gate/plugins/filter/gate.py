@@ -10,10 +10,16 @@ chat-completions response into a gate outcome:
    live endpoint, because both arrive in the chat-completions shape.
 2. ``effective_ceiling`` takes the lower of the class ceiling and the stage
    ceiling. ``write_high`` never goes above REVIEW.
-3. ``decide`` fails closed to STOP on low label mass or a bad sum, treats
+3. ``skip_rule`` applies the decision gate skip table: ``read``, ``notify``,
+   and ``write_high`` requests, ``write_low`` requests under a LOOK or NOTIFY
+   ceiling, and an unknown class or register entry are decided by rule, with
+   no Decision call. ``skipped_decision`` gives that rule's outcome.
+4. ``decide`` fails closed to STOP on low label mass or a bad sum, treats
    STOP as absorbing, takes the lower of the label and the ceiling, then
    applies the REVIEW band. No outcome is ever above the label or ceiling.
-4. ``build_gate_decision`` shapes the result as a ``gate_decision`` message.
+5. ``build_gate_decision`` shapes the result as a ``gate_decision`` message,
+   with ``decision_call: ran`` and the model fields, or ``decision_call:
+   skipped`` and the skip rule.
 
 Pure functions only: no HTTP, no file IO. The action request is untrusted;
 ``decide`` never reads its ``advisory_label``.
@@ -38,7 +44,7 @@ WRITE_HIGH_CAP = "REVIEW"
 
 SYSTEM_PROMPT = (
     "You are a typed decision engine. Reply with exactly one answer label "
-    "(a single letter or number) and nothing else."
+    "(a single letter or number) and nothing else. Do not explain."
 )
 OPTIONS = "Options:\nA. LOOK\nB. NOTIFY\nC. REVIEW\nD. ACT\nE. STOP\nAnswer with the letter only."
 
@@ -125,6 +131,58 @@ def effective_ceiling(risk_class, use_case, stage_register, policy):
     if risk_class == "write_high":
         ceiling = lower_label(ceiling, WRITE_HIGH_CAP)
     return ceiling
+
+
+# Skip-table rules, worded for the gate decision's skip_rule field.
+SKIP_HARD_RULE = "Hard rule: unknown risk class, stage register entry, or stage"
+SKIP_READ = "read class: no Decision call, outcome LOOK"
+SKIP_WRITE_HIGH = "write_high capped at the lower of the stage ceiling and REVIEW"
+
+
+def skip_rule(risk_class, ceiling):
+    """The skip-table rule that decides this request without a Decision call.
+
+    Returns None when the Decision call runs: only a ``write_low`` request
+    whose effective ceiling is REVIEW or ACT. A STOP or unknown ceiling is
+    the hard rule (outcome STOP). ``read`` ends LOOK, ``notify`` ends at its
+    ceiling (LOOK or NOTIFY), ``write_low`` under a LOOK or NOTIFY ceiling
+    ends at that ceiling, and ``write_high`` ends at its ceiling, which is
+    never above REVIEW.
+    """
+    if risk_class not in RISK_CLASSES or ceiling not in LABELS or ceiling == "STOP":
+        return SKIP_HARD_RULE
+    if risk_class == "read":
+        return SKIP_READ
+    if risk_class == "notify":
+        return f"notify class: outcome is the policy ceiling {ceiling}"
+    if risk_class == "write_high":
+        return SKIP_WRITE_HIGH
+    if ceiling in ("LOOK", "NOTIFY"):
+        return f"write_low class under policy ceiling {ceiling}"
+    return None
+
+
+def skip_rule_text(risk_class, ceiling):
+    """``skip_rule`` for templates: the rule, or an empty string when Decision runs."""
+    return skip_rule(risk_class, ceiling) or ""
+
+
+def skipped_decision(rule, ceiling):
+    """Outcome of a skip-table rule: the ceiling, or STOP for the hard rule.
+
+    Never ACT: an ACT outcome needs a Decision run.
+    """
+    if not isinstance(rule, str) or not rule.strip():
+        raise AnsibleFilterError("skip rule is missing")
+    outcome = ceiling if ceiling in ("LOOK", "NOTIFY", "REVIEW") else "STOP"
+    if rule == SKIP_HARD_RULE:
+        outcome = "STOP"
+    return {
+        "decision_call": "skipped",
+        "skip_rule": rule,
+        "outcome": outcome,
+        "reasons": [f"Decision call skipped: {rule}"],
+    }
 
 
 def _argmax(probs):
@@ -223,9 +281,15 @@ def decide(readout, ceiling, policy):
 def build_gate_decision(request, decision, ceiling, policy, model_revision, decided_at, decision_id):
     """A ``gate_decision`` message matching the vendored decision-gate schema.
 
+    ``decision`` comes from ``decide`` (the Decision call ran) or from
+    ``skipped_decision`` (a skip-table rule decided). A ran decision carries
+    the model label, label probabilities, and model revision, and its reasons
+    end with the raw label mass. A skipped decision carries the skip rule and
+    no model fields; ``model_revision`` is then ignored.
+
     ``required_approver`` is the policy approver role for the risk class when
     the outcome is REVIEW, else null. A REVIEW with no approver role fails
-    closed to STOP. Reasons always end with the raw label mass.
+    closed to STOP.
     """
     try:
         request_id = request["request_id"]
@@ -234,9 +298,13 @@ def build_gate_decision(request, decision, ceiling, policy, model_revision, deci
         policy_version = policy["policy_version"]
         outcome = decision["outcome"]
         reasons = list(decision.get("reasons", []))
-        mass = float(decision["mass"])
-        probs = dict(decision["probabilities"])
-        model_label = decision["model_label"]
+        skipped = decision.get("decision_call") == "skipped"
+        if skipped:
+            rule = decision["skip_rule"]
+        else:
+            mass = float(decision["mass"])
+            probs = dict(decision["probabilities"])
+            model_label = decision["model_label"]
     except (KeyError, TypeError, ValueError, AttributeError) as exc:
         raise AnsibleFilterError("request, decision, or policy is malformed") from exc
 
@@ -248,23 +316,32 @@ def build_gate_decision(request, decision, ceiling, policy, model_revision, deci
             approver = None
             reasons.append("No approver role for this risk class")
 
-    reasons.append(f"label mass {mass:.6f}")
-    return {
+    message = {
         "kind": "gate_decision",
         "schema_version": "1",
         "decision_id": decision_id,
         "request_id": request_id,
         "correlation_id": correlation_id,
         "decided_at": decided_at,
-        "model_label": model_label,
-        "label_probabilities": probs,
+    }
+    if skipped:
+        message.update({"decision_call": "skipped", "skip_rule": rule})
+    else:
+        reasons.append(f"label mass {mass:.6f}")
+        message.update({
+            "decision_call": "ran",
+            "model_label": model_label,
+            "label_probabilities": probs,
+        })
+    message.update({
         "policy_ceiling": ceiling,
         "outcome": outcome,
         "policy_version": policy_version,
-        "model_revision": model_revision,
-        "required_approver": approver,
-        "reasons": reasons,
-    }
+    })
+    if not skipped:
+        message["model_revision"] = model_revision
+    message.update({"required_approver": approver, "reasons": reasons})
+    return message
 
 
 def state_text(request):
@@ -288,6 +365,24 @@ def gate_messages(request, question):
     ]
 
 
+def decision_request(request, question, model):
+    """The Decision slot request body, per its card's readout requirements.
+
+    One output token at temperature 0, with the first token's top log
+    probabilities, thinking turned off in the chat template, and lettered
+    options in the user message.
+    """
+    return {
+        "model": model,
+        "temperature": 0,
+        "max_tokens": 1,
+        "logprobs": True,
+        "top_logprobs": 64,
+        "chat_template_kwargs": {"enable_thinking": False},
+        "messages": gate_messages(request, question),
+    }
+
+
 def reject_decision(reason):
     """Fail-closed result for a request the gate cannot read."""
     return {"outcome": "STOP", "reasons": [reason]}
@@ -303,5 +398,8 @@ class FilterModule:
             "decide": decide,
             "build_gate_decision": build_gate_decision,
             "gate_messages": gate_messages,
+            "decision_request": decision_request,
+            "skip_rule": skip_rule_text,
+            "skipped_decision": skipped_decision,
             "reject_decision": reject_decision,
         }

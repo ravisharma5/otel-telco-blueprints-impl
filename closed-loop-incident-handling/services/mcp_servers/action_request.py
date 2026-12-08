@@ -3,7 +3,8 @@
 - submit_action_request(request) POSTs the action request to the runner's
   /trigger with CLOSED_LOOP_RUNNER_TOKEN and returns the runner's result body as is
   (failure_first_summary first). The runner, not this server, checks the
-  request, reads the label, applies the stage and class ceilings, and runs
+  request, applies the skip table, reads the label where the Decision call
+  runs, applies the stage and class ceilings, and runs
   the workflow.
 - A runner reply that is not 200 is raised as a tool error. When the body
   carries a failure_first_summary (for example the 409 for a repeated
