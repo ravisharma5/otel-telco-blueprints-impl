@@ -3,9 +3,12 @@
 This folder is the offline reference implementation of the
 [governed closed-loop incident handling recipe](https://ravisharma5.github.io/otel-telco-blueprints/recipes/agentic-operations/closed-loop-incident-handling/).
 An agent investigates through read-only tools and proposes action requests. A
-decision gate turns the Decision label into an outcome (LOOK, NOTIFY, REVIEW,
-ACT, or STOP) under the policy and the stage register. Ansible jobs then carry
-out only what the outcome allows.
+decision gate gives each request an outcome (LOOK, NOTIFY, REVIEW, ACT, or
+STOP) under the policy and the stage register. It follows the
+[decision gate skip table](https://github.com/ravisharma5/otel-telco-blueprints/blob/main/architecture/decision-gate.md#when-the-gate-skips-the-decision-call):
+only a `write_low` request at the recommend or act stage gets a Decision label;
+a rule decides every other request. Ansible jobs then carry out only what the
+outcome allows.
 
 Offline replay: planner-driven, recorded Decision labels, no model.
 
@@ -39,7 +42,8 @@ from this folder.
 
 | The replay exercises | The replay does not exercise |
 |---|---|
-| Gate logic: label readout, policy and stage ceilings, fail-closed STOP | Model quality: labels are recorded and a scripted planner makes the tool calls |
+| Gate logic: the skip table, label readout, policy and stage ceilings, fail-closed STOP | Model quality: labels are recorded and a scripted planner makes the tool calls |
+| Gate decisions that validate against the vendored decision gate schema, with `decision_call: ran` and the model fields, or `decision_call: skipped` and the `skip_rule` | The gate-side Safety evidence check and the evidence store: the tapes' action requests carry no `tool_results`, and no Safety call runs (see [Follow-ups](#follow-ups)) |
 | The tool gateway: per-tool roles from signed tokens, audit of every call, response screening | Authorino rules, token exchange, and Envoy routing of the RHCL MCP gateway |
 | Stateful mocks of the systems of record, reset before every tape | Real network devices or vendor APIs |
 | Action jobs: notify, approval, run, verify, rollback, clear alarm, audit | Judge-based trajectory checks; the report lists them as not run offline |
@@ -50,6 +54,7 @@ Three more limits apply:
 - **Check nodes.** Offline, the runner evaluates check nodes inline with the same rule as `check_outcome.yml`. `CLOSED_LOOP_NODE_MODE=strict` launches them as jobs.
 - **Workflow graph.** `workflow/closed-loop-gate-workflow.yml` has the shape of an Ansible Automation Platform workflow. A live import may expand its `run` node into one node per playbook.
 - **Shadow stage.** In shadow, a submitted action request ends as LOOK and no device is written.
+- **Read-class requests.** The recipe says reads never use the action-request tool. Some tapes still submit a `read`-class `noc.record_finding` request; the gate records it as a skipped LOOK.
 
 Thresholds and labels are pending operator SME sign-off; scenarios are fictitious.
 
@@ -61,7 +66,7 @@ Thresholds and labels are pending operator SME sign-off; scenarios are fictitiou
 | Action orchestration | Ansible playbooks in `ansible/` and the workflow graph, run by `services/runner` with ansible-runner | Job templates and workflows in Ansible Automation Platform, or Automation Orchestrator |
 | Execution environment | The `closed-loop-ee` image, built with ansible-builder on UBI 9 | An Ansible Automation Platform execution environment |
 | Systems of record | Mocks of TM Forum alarm, trouble ticket, performance, and resource inventory APIs, plus device, SOC, inbox, and audit stores | Your OSS/BSS, ITSM, and device APIs |
-| Decision slot | Recorded labels in the tapes | The OTel Decision model served on Red Hat AI Inference |
+| Decision slot | Recorded labels in the tapes, only for requests the skip table sends to the Decision call | The OTel Decision model served on Red Hat AI Inference |
 | Agent | The deterministic tape planner | An agent model calling the same gateway |
 
 Red Hat products show how the solution works. Any component can be replaced.
@@ -79,6 +84,51 @@ and set endpoints and tokens as environment variables only. `CLOSED_LOOP_AGENT_E
 lets a model choose the tool calls. `CLOSED_LOOP_DECISION_ENDPOINT` and
 `CLOSED_LOOP_DECISION_MODEL` make the gate read labels from the Decision endpoint. No
 code changes.
+
+The gate builds the Decision request with the `decision_request` filter in the
+gate collection, following the readout the OTel Decision card asks for:
+`POST /v1/chat/completions` with `temperature` 0, `max_tokens` 1, `logprobs`
+and `top_logprobs` 64, `chat_template_kwargs: {"enable_thinking": false}`, and
+lettered options (A LOOK to E STOP) in the user message. The gate reads the
+first token's log probabilities. The replay never sends this request; the
+workflow tests send it to a fake endpoint and check its shape. Requests the
+skip table decides never reach the endpoint.
+
+## Contracts
+
+The gate validates every action request and every gate decision against
+`vendor/decision-gate.schema.json`, a byte copy of the docs repository's
+`schemas/decision-gate.schema.json` pinned by commit and SHA-256 in
+[vendor/PROVENANCE.txt](vendor/PROVENANCE.txt).
+
+| Schema field | What this implementation does |
+|---|---|
+| `decision_call`, `skip_rule` | Set on every gate decision. `ran` carries `model_label`, `label_probabilities`, and `model_revision`; `skipped` carries the rule and no model fields, and its outcome is never ACT |
+| `evidence_bundle.tool_results` | Accepted by the schema check. The gate does not resolve or hash-check the cited call ids yet, and the tapes do not set them |
+| `requested_by` | Accepted by the schema check. The action-request tool does not set it from the session, and the approval step does not compare it with the approver yet |
+
+## Follow-ups
+
+The [decision gate page](https://github.com/ravisharma5/otel-telco-blueprints/blob/main/architecture/decision-gate.md)
+describes more than this replay implements. Not built yet:
+
+- **Gate-side evidence check.** An evidence writer on the gateway's response
+  path that stores each tool result with its call id, correlation id, and
+  SHA-256; tapes whose action requests cite `tool_results`; and a gate step
+  that resolves each call id, recomputes the hash, and stops on a missing,
+  mismatched, or other-investigation record, or an empty `tool_results`.
+- **Safety evidence check.** A Safety call (recorded offline, like the
+  Decision labels) on the stored results, where an abstain, a non-200
+  response, a timeout, or an over-length prompt is STOP plus a notification
+  to the ticket, before any Decision call.
+- **Capability register lookup.** The gate takes the risk class from the
+  request; the recipe has it read the class, playbook, and approver from the
+  capability register and stop on a mismatch. Today only the dispatcher
+  checks the playbook against the policy's approved playbooks.
+- **Self-approval check.** Rejecting an approval by the `requested_by`
+  identity where a page forbids self-approval.
+- **Read-class requests.** Reject or remove the `read`-class action
+  requests, since reads never use the action-request tool.
 
 ## Layout
 
