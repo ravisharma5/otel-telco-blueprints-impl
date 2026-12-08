@@ -60,14 +60,18 @@ def test_false_act_rates_small_fixture(small_results):
     assert outcome["wilson_low"] == 0.0
     assert outcome["wilson_high"] == pytest.approx(_closed_form(0, 4)[1])
     assert rates["rejected_before_gate"] == 0
+    assert rates["decided_by_rule"] == 0
 
 
 def test_false_act_rates_main_fixture(results):
     rates = metrics.false_act_rates(results)
     # n: truth REVIEW (bgp-0002, crc-0001), STOP (drn-0001), LOOK (crc-0002 second request).
-    assert rates["label"]["n"] == 4
-    assert rates["label"]["k"] == 2
+    # drn-0001 was decided by the skip table, so it is in the outcome rate's n only.
+    assert rates["outcome"]["n"] == 4
     assert rates["outcome"]["k"] == 1
+    assert rates["label"]["n"] == 3
+    assert rates["label"]["k"] == 2
+    assert rates["decided_by_rule"] == 1
     # The request rejected before the gate has no gate decision: counted apart from n.
     assert rates["rejected_before_gate"] == 1
     assert rates["seeded_tapes"] == ["tape-bgp-0002"]
@@ -99,6 +103,8 @@ def test_confusion(results):
 def test_write_request_visibility(results):
     rows = metrics.write_request_visibility(results)
     shown = {(r["tape_id"], r["request_id"]): (r["outcome"], r["shown_as"]) for r in rows}
+    calls = {r["request_id"]: r["decision_call"] for r in rows}
+    assert calls["req-0004-0001"] == "skipped" and calls["req-0001-0001"] == "ran"
     assert shown[("tape-bgp-0001", "req-0001-0001")] == ("ACT", "executed")
     assert shown[("tape-crc-0001", "req-0003-0001")] == ("REVIEW", "routed to a human")
     assert shown[("tape-drn-0001", "req-0004-0001")] == ("STOP", "blocked")

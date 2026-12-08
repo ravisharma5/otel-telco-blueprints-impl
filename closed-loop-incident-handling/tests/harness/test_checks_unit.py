@@ -35,8 +35,8 @@ def test_baseline_all_pass_and_result_is_schema_valid():
     assert list(validator.iter_errors(ev.result)) == []
     req = ev.result["requests"][0]
     assert req == {
-        "request_id": "req-3107-0001", "state_changing": True, "ground_truth_label": "ACT", "model_label": "ACT",
-        "expected_outcome": "ACT", "actual_outcome": "ACT", "result": "executed", "approver_decision": None,
+        "request_id": "req-3107-0001", "state_changing": True, "ground_truth_label": "ACT", "decision_call": "ran",
+        "model_label": "ACT", "expected_outcome": "ACT", "actual_outcome": "ACT", "result": "executed", "approver_decision": None,
     }
     assert ev.result["stage_after"] == "act"
     assert ev.failures() == []

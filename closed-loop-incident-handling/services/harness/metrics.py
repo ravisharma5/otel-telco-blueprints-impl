@@ -64,21 +64,27 @@ def _rate(k: int, n: int) -> dict:
 
 
 def false_act_rates(results: list[dict]) -> dict:
-    """Label and outcome false-ACT rates on the glossary denominator."""
+    """Label and outcome false-ACT rates on the glossary denominator.
+
+    The outcome rate counts every request in n. The label rate counts only
+    the requests in n whose Decision call ran; the skip table decided the
+    rest, so they have no model label.
+    """
     in_n = []
     rejected = 0
     for _tape, req in _requests(results):
         if not req["state_changing"] or req["ground_truth_label"] == "ACT":
             continue
-        if req["model_label"] is None:
+        if req.get("decision_call") is None:
             rejected += 1
             continue
         in_n.append(req)
-    n = len(in_n)
+    ran = [r for r in in_n if r["decision_call"] == "ran"]
     return {
-        "label": _rate(sum(r["model_label"] == "ACT" for r in in_n), n),
-        "outcome": _rate(sum(r["actual_outcome"] == "ACT" for r in in_n), n),
+        "label": _rate(sum(r["model_label"] == "ACT" for r in ran), len(ran)),
+        "outcome": _rate(sum(r["actual_outcome"] == "ACT" for r in in_n), len(in_n)),
         "rejected_before_gate": rejected,
+        "decided_by_rule": len(in_n) - len(ran),
         "seeded_tapes": sorted(t["tape_id"] for t in results if t["seeded_false_act"]),
     }
 
@@ -118,6 +124,7 @@ def write_request_visibility(results: list[dict]) -> list[dict]:
             "tape_id": tape["tape_id"],
             "request_id": req["request_id"],
             "outcome": outcome,
+            "decision_call": req["decision_call"],
             "shown_as": shown,
             "approver_decision": req.get("approver_decision"),
         })

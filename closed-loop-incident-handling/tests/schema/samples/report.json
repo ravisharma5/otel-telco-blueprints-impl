@@ -7,7 +7,7 @@
     "policy_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
     "stage_register_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
     "ansible_core": "2.18.20",
-    "gate_schema_commit": "a640d2d9a71548887fd005b536a9eb416127c25b",
+    "gate_schema_commit": "5c650f92c9a1d229bf01c19ae43009dc2f787c32",
     "label_source": "recorded",
     "agent_driver": "planner",
     "model_revision": "recorded-labels@tapes-1",
@@ -26,7 +26,7 @@
     "gate_agreement": {"agree": 12, "total": 12, "misses": []}
   },
   "write_request_visibility": [
-    {"tape_id": "tape-crc-0001", "request_id": "req-2041-0001", "outcome": "ACT", "shown_as": "executed"}
+    {"tape_id": "tape-crc-0001", "request_id": "req-2041-0001", "outcome": "ACT", "decision_call": "ran", "shown_as": "executed"}
   ],
   "false_act": {
     "label": {"k": 2, "n": 45, "rate": 0.0444, "wilson_low": 0.0123, "wilson_high": 0.1483, "rule_of_three": null},

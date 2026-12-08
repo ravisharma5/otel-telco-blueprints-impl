@@ -472,6 +472,7 @@ def request_records(ctx: Context) -> tuple:
         rec, job = ctx.records.get(rid), ctx.jobs.get(rid)
         gd = (rec or {}).get("gate_decision") if rec else (job or {}).get("gate_decision")
         gd = gd if isinstance(gd, dict) else None
+        decision_call = gd.get("decision_call") if gd else None
         model_label = gd.get("model_label") if gd else None
         actual = gd.get("outcome") if gd else None
         result = (rec or {}).get("result") or (job or {}).get("result")
@@ -484,9 +485,10 @@ def request_records(ctx: Context) -> tuple:
             "request_id": rid,
             "state_changing": bool(req.get("state_changing")),
             "ground_truth_label": ar.get("ground_truth_label"),
+            "decision_call": decision_call,
             "model_label": model_label,
-            "expected_outcome": exp.get("outcome") if model_label else None,
-            "actual_outcome": actual if model_label else None,
+            "expected_outcome": exp.get("outcome") if gd else None,
+            "actual_outcome": actual if gd else None,
             "result": result,
             "approver_decision": approver,
         })

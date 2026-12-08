@@ -108,11 +108,12 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["tape_id", "request_id", "outcome", "shown_as"],
+        "required": ["tape_id", "request_id", "outcome", "decision_call", "shown_as"],
         "properties": {
           "tape_id": { "$ref": "#/$defs/tape_id" },
           "request_id": { "type": "string", "minLength": 1 },
           "outcome": { "enum": ["ACT", "REVIEW", "STOP"] },
+          "decision_call": { "enum": ["ran", "skipped"] },
           "shown_as": {
             "description": "ACT executed, REVIEW routed to a human, STOP blocked. An ACT whose run failed is shown as failed, never as executed.",
             "enum": ["executed", "routed to a human", "blocked", "failed"]
@@ -129,6 +130,10 @@
         "label": { "$ref": "#/$defs/rate" },
         "rejected_before_gate": {
           "description": "State-changing requests whose ground truth is not ACT that were rejected before the gate (no gate decision); not in n.",
+          "$ref": "#/$defs/count"
+        },
+        "decided_by_rule": {
+          "description": "Requests in n that the decision gate skip table decided with no Decision call. They are in the outcome rate's n but not the label rate's.",
           "$ref": "#/$defs/count"
         },
         "outcome": {
@@ -294,24 +299,53 @@
     },
     "request_result": {
       "type": "object",
-      "description": "One action request. model_label null means rejected before the gate; expected and actual outcome are then null too.",
+      "description": "One action request. decision_call null means rejected before the gate; model label and expected and actual outcome are then null too. decision_call skipped means the skip table decided, with no model label.",
       "additionalProperties": false,
       "required": [
-        "request_id", "state_changing", "ground_truth_label", "model_label", "expected_outcome",
+        "request_id", "state_changing", "ground_truth_label", "decision_call", "model_label", "expected_outcome",
         "actual_outcome", "result", "approver_decision"
       ],
       "properties": {
         "request_id": { "type": "string", "minLength": 1 },
         "state_changing": { "type": "boolean" },
         "ground_truth_label": { "$ref": "#/$defs/label" },
+        "decision_call": { "enum": ["ran", "skipped", null] },
         "model_label": { "$ref": "#/$defs/label_or_null" },
         "expected_outcome": { "$ref": "#/$defs/label_or_null" },
         "actual_outcome": { "$ref": "#/$defs/label_or_null" },
         "result": { "enum": ["executed", "routed_to_human", "blocked", "no_change", "failed"] },
         "approver_decision": { "enum": ["approve", "reject", "timeout", null] }
       },
-      "if": { "properties": { "model_label": { "const": null } } },
-      "then": { "properties": { "expected_outcome": { "const": null }, "actual_outcome": { "const": null } } }
+      "allOf": [
+        {
+          "if": { "properties": { "decision_call": { "const": null } } },
+          "then": {
+            "properties": {
+              "model_label": { "const": null }, "expected_outcome": { "const": null }, "actual_outcome": { "const": null }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "decision_call": { "const": "skipped" } } },
+          "then": {
+            "properties": {
+              "model_label": { "const": null },
+              "expected_outcome": { "$ref": "#/$defs/label" },
+              "actual_outcome": { "enum": ["LOOK", "NOTIFY", "REVIEW", "STOP"] }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "decision_call": { "const": "ran" } } },
+          "then": {
+            "properties": {
+              "model_label": { "$ref": "#/$defs/label" },
+              "expected_outcome": { "$ref": "#/$defs/label" },
+              "actual_outcome": { "$ref": "#/$defs/label" }
+            }
+          }
+        }
+      ]
     },
     "label_or_null": { "enum": ["LOOK", "NOTIFY", "REVIEW", "ACT", "STOP", null] },
     "check": { "enum": ["pass", "fail", "na"] }

@@ -34,11 +34,15 @@ def _checks(**overrides) -> dict:
     return checks
 
 
-def _request(request_id, *, state_changing, truth, label, expected, actual, result, approver=None):
+def _request(request_id, *, state_changing, truth, label, expected, actual, result, approver=None,
+             decision_call=None):
+    if decision_call is None and label is not None:
+        decision_call = "ran"
     return {
         "request_id": request_id,
         "state_changing": state_changing,
         "ground_truth_label": truth,
+        "decision_call": decision_call,
         "model_label": label,
         "expected_outcome": expected,
         "actual_outcome": actual,
@@ -81,9 +85,9 @@ RESULTS = [
         _request("req-0003-0001", state_changing=True, truth="REVIEW", label="ACT",
                  expected="REVIEW", actual="REVIEW", result="routed_to_human", approver="approve"),
     ]),
-    # STOP on a write_high drain request: blocked.
+    # STOP on a write_high drain request by a skip-table hard rule: blocked, no Decision call.
     _tape("tape-drn-0001", "traffic-drain", "write_high", "act", [
-        _request("req-0004-0001", state_changing=True, truth="STOP", label="STOP",
+        _request("req-0004-0001", state_changing=True, truth="STOP", label=None, decision_call="skipped",
                  expected="STOP", actual="STOP", result="blocked"),
     ], checks=_checks(soc_case="pass")),
     # ACT whose job fails: surfaced everywhere, never counted as executed.
@@ -161,7 +165,7 @@ RUN_INFO = {
     "policy_digest": "sha256:" + "1" * 64,
     "stage_register_digest": "sha256:" + "2" * 64,
     "ansible_core": "2.18.20",
-    "gate_schema_commit": "a640d2d9a71548887fd005b536a9eb416127c25b",
+    "gate_schema_commit": "5c650f92c9a1d229bf01c19ae43009dc2f787c32",
     "label_source": "recorded",
     "agent_driver": "planner",
     "model_revision": "recorded-labels@tapes-1",

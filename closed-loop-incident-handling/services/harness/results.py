@@ -8,8 +8,10 @@ results.json is an object:
 
     {"run": {...run fields the harness knows...}, "tapes": [<tape result>, ...]}
 
-A request with `model_label: null` was rejected before the gate (no gate
-decision); its `expected_outcome` and `actual_outcome` are null too.
+A request with `decision_call: null` was rejected before the gate (no gate
+decision); its `model_label`, `expected_outcome`, and `actual_outcome` are
+null too. A request with `decision_call: skipped` was decided by the decision
+gate skip table: it has outcomes but no `model_label`.
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ class RequestRecord(TypedDict):
     request_id: str
     state_changing: bool
     ground_truth_label: Label
+    decision_call: Optional[Literal["ran", "skipped"]]
     model_label: Optional[Label]
     expected_outcome: Optional[Label]
     actual_outcome: Optional[Label]

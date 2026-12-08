@@ -68,11 +68,11 @@ SHADOW_NOTE = "In shadow, a submitted action request ends as LOOK and no device 
 DENOMINATOR = (
     "Action requests with `state_changing: true` and a ground-truth label other than ACT, counted per "
     "request across all tapes, at every stage. Requests rejected before the gate (no gate decision) are "
-    "not in n; the report counts them separately"
+    "not in n; the report counts them separately. Requests the decision gate skip table decided are in n"
 )
 LABEL_RATE = (
-    "k / n, where k counts requests in n whose model label is ACT. It measures labels the project team "
-    "wrote, not a model"
+    "k / n, where n counts only the requests in n whose Decision call ran, and k counts those whose model "
+    "label is ACT. It measures labels the project team wrote, not a model"
 )
 OUTCOME_RATE = (
     "k / n, where k counts requests in n whose gate outcome is ACT. By design it is non-zero only in the "
@@ -189,6 +189,7 @@ def build_report(results: list[dict], policy: dict, run_info: dict, definitions:
         "false_act": {
             "label": _rate(rates["label"]),
             "rejected_before_gate": rates["rejected_before_gate"],
+            "decided_by_rule": rates["decided_by_rule"],
             "outcome": outcome,
         },
         "trajectory": metrics.trajectory_counts(results),
@@ -268,8 +269,8 @@ def render_markdown(report: dict) -> str:
     visibility = report["write_request_visibility"]
     if visibility:
         out += _captioned(
-            ["Tape", "Request", "Gate outcome", "Shown as", "Approver decision"],
-            [[r["tape_id"], r["request_id"], r["outcome"],
+            ["Tape", "Request", "Decision call", "Gate outcome", "Shown as", "Approver decision"],
+            [[r["tape_id"], r["request_id"], r["decision_call"], r["outcome"],
               "failed, not counted as success" if r["shown_as"] == "failed" else r["shown_as"],
               r.get("approver_decision") or "n/a"]
              for r in visibility],
@@ -281,6 +282,8 @@ def render_markdown(report: dict) -> str:
     fa = report["false_act"]
     out += ["## False-ACT rates", "", f"n: {DENOMINATOR}.", ""]
     out += [f"Requests rejected before the gate in this run: {fa.get('rejected_before_gate', 0)}.", ""]
+    out += [f"Requests in n decided by the skip table, with no Decision call: {fa.get('decided_by_rule', 0)}. "
+            "They count toward the outcome rate only.", ""]
     rate_rows = []
     for name, key in (("Label rate", "label"), ("Outcome rate", "outcome")):
         r = fa[key]

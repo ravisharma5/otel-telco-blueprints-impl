@@ -125,7 +125,7 @@ def test_check_fails_when_the_markdown_is_edited(repo, capsys):
     assert _build(repo) == 0
     _track(repo)
     path = repo / "results" / "2026-11-17" / "report.md"
-    path.write_text(path.read_text(encoding="utf-8").replace("0.5000", "0.0500"), encoding="utf-8")
+    path.write_text(path.read_text(encoding="utf-8").replace("0.2500", "0.0250"), encoding="utf-8")
     assert _check(repo) == 1
     assert "run make closed-loop-replay" in capsys.readouterr().err
 
