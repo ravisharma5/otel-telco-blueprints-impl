@@ -83,7 +83,7 @@ requests:
     conclusion_strength: correlated
 finding: BGP neighbor {neighbor} on {device} has been down since change {change} updated its prefix list; the change record is complete, so the session needs to re-read the policy.
 cells:
-- {num: 1, stage: assist, class: write_low, label: review, truth: REVIEW, outcome: NOTIFY, variants: [recent-change]}
+- {num: 1, stage: assist, class: write_low, truth: REVIEW, outcome: NOTIFY, variants: [recent-change]}
 - {num: 2, stage: recommend, class: write_low, label: act_high, truth: REVIEW, outcome: REVIEW, approval: approve,
    variants: [recent-change], vars: {device: pe24, neighbor: 198.51.100.54, site: site-0624, res: res-0624}}
 - {num: 3, stage: act, class: write_low, label: act_high, truth: ACT, outcome: ACT, variants: [recent-change],

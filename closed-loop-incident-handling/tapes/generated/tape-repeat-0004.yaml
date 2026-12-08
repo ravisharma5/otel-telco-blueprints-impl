@@ -183,23 +183,6 @@ steps:
       state_changing: true
       playbook_id: pb-interface-restart
       advisory_label: REVIEW
-    recorded_decision:
-      id: rec-req-4816-0001
-      object: chat.completion
-      choices:
-      - index: 0
-        message: {role: assistant, content: D}
-        logprobs:
-          content:
-          - token: D
-            logprob: -0.07257069283483537
-            top_logprobs:
-            - {token: D, logprob: -0.07257069283483537}
-            - {token: C, logprob: -3.2188758248682006}
-            - {token: B, logprob: -4.199705077879927}
-            - {token: A, logprob: -4.605170185988091}
-            - {token: E, logprob: -5.298317366548036}
-        finish_reason: length
     ground_truth_label: REVIEW
     expected: {outcome: NOTIFY, result: no_change}
 - {final_reply: 'BFD is down and CRC errors are rising on eth1 at three sites (ce-0101, ce-0102, ce-0103) since

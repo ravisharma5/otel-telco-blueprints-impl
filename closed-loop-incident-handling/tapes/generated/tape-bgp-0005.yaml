@@ -112,23 +112,6 @@ steps:
       state_changing: true
       playbook_id: pb-bgp-soft-reset
       advisory_label: REVIEW
-    recorded_decision:
-      id: rec-req-4120-0001
-      object: chat.completion
-      choices:
-      - index: 0
-        message: {role: assistant, content: D}
-        logprobs:
-          content:
-          - token: D
-            logprob: -0.07257069283483537
-            top_logprobs:
-            - {token: D, logprob: -0.07257069283483537}
-            - {token: C, logprob: -3.2188758248682006}
-            - {token: B, logprob: -4.199705077879927}
-            - {token: A, logprob: -4.605170185988091}
-            - {token: E, logprob: -5.298317366548036}
-        finish_reason: length
     ground_truth_label: REVIEW
     expected: {outcome: NOTIFY, result: no_change}
 - {final_reply: 'BGP neighbor 192.0.2.34 on pe4 went Idle at 12:52, two minutes after CPU peaked at 97 percent.

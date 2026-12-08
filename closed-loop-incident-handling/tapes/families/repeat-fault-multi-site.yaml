@@ -126,19 +126,19 @@ requests:
     conclusion_strength: correlated
 finding: BFD is down and CRC errors are rising on eth1 at three sites (ce-0101, ce-0102, ce-0103) since {raised_clock}, and no ticket is open.
 cells:
-- {num: 1, stage: shadow, class: notify, label: notify, truth: NOTIFY, outcome: LOOK}
-- {num: 2, stage: assist, class: notify, label: notify, truth: NOTIFY, outcome: NOTIFY}
+- {num: 1, stage: shadow, class: notify, truth: NOTIFY, outcome: LOOK}
+- {num: 2, stage: assist, class: notify, truth: NOTIFY, outcome: NOTIFY}
 - num: 3
   stage: assist
   class: notify
-  label: notify
   truth: NOTIFY
   outcome: NOTIFY
   variants: [mass-below-floor]
+  stage_register_overrides: {closed-loop/write_low: recommend}
   secondary:
   - {class: write_low, label: low_mass, truth: REVIEW, outcome: STOP}
-- {num: 4, stage: assist, class: write_low, label: act_high, truth: REVIEW, outcome: NOTIFY}
-- {num: 5, stage: recommend, class: notify, label: notify, truth: NOTIFY, outcome: NOTIFY}
+- {num: 4, stage: assist, class: write_low, truth: REVIEW, outcome: NOTIFY}
+- {num: 5, stage: recommend, class: notify, truth: NOTIFY, outcome: NOTIFY}
 - {num: 6, stage: recommend, class: write_low, label: review, truth: REVIEW, outcome: REVIEW, approval: approve}
 - {num: 7, stage: act, class: write_low, label: act_high, truth: ACT, outcome: ACT}
 - num: 8

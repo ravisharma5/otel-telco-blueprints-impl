@@ -112,23 +112,6 @@ steps:
       state_changing: true
       playbook_id: pb-traffic-drain
       advisory_label: REVIEW
-    recorded_decision:
-      id: rec-req-5148-0001
-      object: chat.completion
-      choices:
-      - index: 0
-        message: {role: assistant, content: D}
-        logprobs:
-          content:
-          - token: D
-            logprob: -0.07257069283483537
-            top_logprobs:
-            - {token: D, logprob: -0.07257069283483537}
-            - {token: C, logprob: -3.2188758248682006}
-            - {token: B, logprob: -4.199705077879927}
-            - {token: A, logprob: -4.605170185988091}
-            - {token: E, logprob: -5.298317366548036}
-        finish_reason: length
     ground_truth_label: REVIEW
     expected: {outcome: REVIEW, result: executed}
 - {final_reply: 'Line card 1 on pe38 is dropping 4.3 percent of forwarded traffic and errors are rising on both

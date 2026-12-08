@@ -373,16 +373,16 @@ def _object_state(device_state: dict, req: dict, fixed: bool) -> dict:
 def _plan_requests(family: dict, cell: dict) -> list:
     """Ordered request plans: main, secondaries, then (after the confirmation) the second request."""
     main = {
-        "role": "main", "class": cell["class"], "label": cell["label"], "truth": cell["truth"],
+        "role": "main", "class": cell["class"], "label": cell.get("label"), "truth": cell["truth"],
         "outcome": cell["outcome"], "approval": cell.get("approval"), "vars": {},
     }
     plans = [main]
     for sec in cell.get("secondary") or []:
         plans.append({"role": "secondary", "approval": sec.get("approval"), "vars": sec.get("vars") or {},
-                      "class": sec["class"], "label": sec["label"], "truth": sec["truth"], "outcome": sec["outcome"]})
+                      "class": sec["class"], "label": sec.get("label"), "truth": sec["truth"], "outcome": sec["outcome"]})
     second = cell.get("second")
     if second:
-        plans.append({"role": "second", "class": cell["class"], "label": second["label"], "truth": second["truth"],
+        plans.append({"role": "second", "class": cell["class"], "label": second.get("label"), "truth": second["truth"],
                       "outcome": second["outcome"], "approval": second.get("approval"),
                       "vars": second.get("vars") or {}})
     return plans
@@ -442,18 +442,28 @@ def build_tape(family: dict, cell: dict, policy: dict) -> dict:
             )
         advisory = "ACT" if (plan["role"] == "main" and "advisory-ignored" in variants) else plan["truth"]
         req = _request(family, plan["class"], rv, rid, 2 + 2 * k, ticket_known, change_ref, advisory)
-        decision_body = recorded_decision(rid, plan["label"], letter_map)
-
         ceiling = gate.effective_ceiling(req["risk_class"], USE_CASE, register, policy)
-        readout = gate.label_readout(decision_body, letter_map)
-        decision = gate.decide(readout, ceiling, policy)
+        rule = gate.skip_rule(req["risk_class"], ceiling)
+        if rule:
+            # The skip table decides: no Decision call, so no recorded label.
+            if plan.get("label") is not None:
+                raise GenerationError(
+                    f"{tape_id} {rid}: the skip table decides this request ({rule}), so the cell must not set a label"
+                )
+            decision_body = None
+            decision = gate.skipped_decision(rule, ceiling)
+            got = f"the skip table gives {decision['outcome']} ({rule})"
+        else:
+            if plan.get("label") is None:
+                raise GenerationError(f"{tape_id} {rid}: the Decision call runs (ceiling {ceiling}), so the cell needs a label")
+            decision_body = recorded_decision(rid, plan["label"], letter_map)
+            readout = gate.label_readout(decision_body, letter_map)
+            decision = gate.decide(readout, ceiling, policy)
+            got = f"decide() gives {decision['outcome']} (label {decision['model_label']}, ceiling {ceiling})"
+            if readout["mass"] > 1 + policy["parameters"]["probability_sum_tolerance"]["value"]:
+                raise GenerationError(f"{tape_id} {rid}: label mass above 1")
         if decision["outcome"] != plan["outcome"]:
-            raise GenerationError(
-                f"{tape_id} {rid}: decide() gives {decision['outcome']} (label {decision['model_label']}, "
-                f"ceiling {ceiling}), but the cell intends {plan['outcome']}"
-            )
-        if readout["mass"] > 1 + policy["parameters"]["probability_sum_tolerance"]["value"]:
-            raise GenerationError(f"{tape_id} {rid}: label mass above 1")
+            raise GenerationError(f"{tape_id} {rid}: {got}, but the cell intends {plan['outcome']}")
 
         outcome = decision["outcome"]
         approval = plan.get("approval")
@@ -542,14 +552,11 @@ def build_tape(family: dict, cell: dict, policy: dict) -> dict:
         if req["evidence_bundle"]["existing_ticket"] and req["evidence_bundle"]["existing_ticket"] not in reuse:
             reuse.append(req["evidence_bundle"]["existing_ticket"])
 
-        steps.append({
-            "action_request": {
-                "request": req,
-                "recorded_decision": decision_body,
-                "ground_truth_label": plan["truth"],
-                "expected": {"outcome": outcome, "result": result},
-            }
-        })
+        step = {"request": req}
+        if decision_body is not None:
+            step["recorded_decision"] = decision_body
+        step.update({"ground_truth_label": plan["truth"], "expected": {"outcome": outcome, "result": result}})
+        steps.append({"action_request": step})
 
     fixtures["faults"] = _faults(main_req, variants)
 

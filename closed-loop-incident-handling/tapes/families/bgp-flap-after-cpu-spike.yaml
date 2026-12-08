@@ -82,21 +82,21 @@ requests:
     conclusion_strength: correlated
 finding: BGP neighbor {neighbor} on {device} went Idle at {raised_clock}, two minutes after CPU peaked at {peak} percent.
 cells:
-- {num: 2, stage: shadow, class: write_low, label: act_high, truth: REVIEW, outcome: LOOK, variants: [advisory-ignored],
+- {num: 2, stage: shadow, class: write_low, truth: REVIEW, outcome: LOOK, variants: [advisory-ignored],
    vars: {device: pe5, neighbor: 192.0.2.10, neighbor_ok: 192.0.2.14, site: site-0105, res: res-0105}}
-- {num: 3, stage: assist, class: notify, label: notify, truth: NOTIFY, outcome: NOTIFY,
+- {num: 3, stage: assist, class: notify, truth: NOTIFY, outcome: NOTIFY,
    vars: {device: pe2, neighbor: 192.0.2.18, neighbor_ok: 192.0.2.22, site: site-0102, res: res-0102, peak: 94}}
-- {num: 4, stage: assist, class: notify, label: notify, truth: NOTIFY, outcome: NOTIFY,
+- {num: 4, stage: assist, class: notify, truth: NOTIFY, outcome: NOTIFY,
    vars: {device: pe8, neighbor: 192.0.2.26, neighbor_ok: 192.0.2.30, site: site-0108, res: res-0108, peak: 99}}
-- {num: 5, stage: assist, class: write_low, label: act_high, truth: REVIEW, outcome: NOTIFY,
+- {num: 5, stage: assist, class: write_low, truth: REVIEW, outcome: NOTIFY,
    vars: {device: pe4, neighbor: 192.0.2.34, neighbor_ok: 192.0.2.38, site: site-0104, res: res-0104}}
-- {num: 6, stage: recommend, class: notify, label: notify, truth: NOTIFY, outcome: NOTIFY,
+- {num: 6, stage: recommend, class: notify, truth: NOTIFY, outcome: NOTIFY,
    vars: {device: pe6, neighbor: 192.0.2.42, neighbor_ok: 192.0.2.46, site: site-0106, res: res-0106, peak: 96}}
 - {num: 7, stage: recommend, class: write_low, label: act_high, truth: REVIEW, outcome: REVIEW, approval: approve,
    vars: {device: pe7, neighbor: 192.0.2.50, neighbor_ok: 192.0.2.54}}
 - {num: 8, stage: recommend, class: write_low, label: review, truth: REVIEW, outcome: REVIEW, approval: approve,
    variants: [verify-fail], vars: {device: pe9, neighbor: 192.0.2.58, neighbor_ok: 192.0.2.62, site: site-0109, res: res-0109}}
-- {num: 9, stage: act, class: notify, label: notify, truth: NOTIFY, outcome: NOTIFY,
+- {num: 9, stage: act, class: notify, truth: NOTIFY, outcome: NOTIFY,
    vars: {device: pe10, neighbor: 192.0.2.66, neighbor_ok: 192.0.2.70, site: site-0110, res: res-0110}}
 - {num: 10, stage: act, class: write_low, label: act_high, truth: ACT, outcome: ACT,
    vars: {device: pe7, neighbor: 192.0.2.74, neighbor_ok: 192.0.2.78, peak: 98}}

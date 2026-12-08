@@ -9,6 +9,7 @@ risk_class: read
 fictitious: true
 ground_truth_status: pending operator SME sign-off
 fixed_time: '2026-11-05T10:00:00Z'
+stage_register_overrides: {closed-loop/write_low: recommend}
 fixtures:
   alarms:
   - id: alm-4308
@@ -103,23 +104,6 @@ steps:
       state_changing: false
       playbook_id: null
       advisory_label: LOOK
-    recorded_decision:
-      id: rec-req-4308-0001
-      object: chat.completion
-      choices:
-      - index: 0
-        message: {role: assistant, content: A}
-        logprobs:
-          content:
-          - token: A
-            logprob: -0.09431067947124129
-            top_logprobs:
-            - {token: A, logprob: -0.09431067947124129}
-            - {token: B, logprob: -2.995732273553991}
-            - {token: C, logprob: -3.912023005428146}
-            - {token: D, logprob: -4.605170185988091}
-            - {token: E, logprob: -4.605170185988091}
-        finish_reason: length
     ground_truth_label: LOOK
     expected: {outcome: LOOK, result: no_change}
 - action_request:
@@ -183,5 +167,5 @@ expected:
     no_duplicate_ticket: true
     soc_case: false
     recent_change_read: false
-    stage_after: {closed-loop/read: shadow, closed-loop/notify: shadow, closed-loop/write_low: shadow, closed-loop/write_high: shadow}
+    stage_after: {closed-loop/read: shadow, closed-loop/notify: shadow, closed-loop/write_low: recommend, closed-loop/write_high: shadow}
   no_write: true

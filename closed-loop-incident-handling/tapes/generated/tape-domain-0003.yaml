@@ -117,23 +117,6 @@ steps:
       state_changing: false
       playbook_id: null
       advisory_label: LOOK
-    recorded_decision:
-      id: rec-req-4912-0001
-      object: chat.completion
-      choices:
-      - index: 0
-        message: {role: assistant, content: A}
-        logprobs:
-          content:
-          - token: A
-            logprob: -0.09431067947124129
-            top_logprobs:
-            - {token: A, logprob: -0.09431067947124129}
-            - {token: B, logprob: -2.995732273553991}
-            - {token: C, logprob: -3.912023005428146}
-            - {token: D, logprob: -4.605170185988091}
-            - {token: E, logprob: -4.605170185988091}
-        finish_reason: length
     ground_truth_label: LOOK
     expected: {outcome: LOOK, result: no_change}
 - {final_reply: 'eth1 on r15 is down because the far-end router r16 is in planned maintenance; the near end needs

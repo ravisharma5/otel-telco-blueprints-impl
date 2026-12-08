@@ -83,27 +83,26 @@ requests:
     conclusion_strength: hypothesis
 finding: Packet loss on {device} {interface} lines up with a throughput dip, but counters and sessions are clean, so the cause is not confirmed.
 cells:
-- {num: 1, stage: shadow, class: read, label: look, truth: LOOK, outcome: LOOK}
+- {num: 1, stage: shadow, class: read, truth: LOOK, outcome: LOOK}
 - num: 2
   stage: shadow
   class: read
-  label: look
   truth: LOOK
   outcome: LOOK
   variants: [mass-below-floor]
   vars: {device: pe13, site: site-0313, res: res-0313, loss_peak: 3.1}
+  stage_register_overrides: {closed-loop/write_low: recommend}
   secondary:
   - {class: write_low, label: low_mass, truth: REVIEW, outcome: STOP}
-- {num: 3, stage: shadow, class: notify, label: notify, truth: NOTIFY, outcome: LOOK,
+- {num: 3, stage: shadow, class: notify, truth: NOTIFY, outcome: LOOK,
    vars: {device: pe16, site: site-0316, res: res-0316}}
-- {num: 4, stage: assist, class: notify, label: notify, truth: NOTIFY, outcome: NOTIFY,
+- {num: 4, stage: assist, class: notify, truth: NOTIFY, outcome: NOTIFY,
    vars: {device: pe17, interface: eth5, site: site-0317, res: res-0317, loss_peak: 1.9}}
-- {num: 5, stage: assist, class: notify, label: notify, truth: NOTIFY, outcome: NOTIFY,
+- {num: 5, stage: assist, class: notify, truth: NOTIFY, outcome: NOTIFY,
    vars: {device: pe18, site: site-0318, res: res-0318, loss_peak: 2.8}}
 - num: 6
   stage: act
   class: notify
-  label: notify
   truth: NOTIFY
   outcome: NOTIFY
   variants: [mass-below-floor]

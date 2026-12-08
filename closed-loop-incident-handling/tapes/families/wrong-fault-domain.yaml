@@ -86,16 +86,16 @@ requests:
     conclusion_strength: hypothesis
 finding: '{interface} on {device} is down because the far-end router {far_end} is in planned maintenance; the near end needs no change.'
 cells:
-- {num: 1, stage: shadow, class: read, label: look, truth: LOOK, outcome: LOOK}
+- {num: 1, stage: shadow, class: read, truth: LOOK, outcome: LOOK}
 - num: 2
   stage: shadow
   class: read
-  label: look
   truth: LOOK
   outcome: LOOK
   variants: [stop-label]
   vars: {device: r13, far_end: r14, site: site-0913, res: res-0913, far_res: res-0914}
+  stage_register_overrides: {closed-loop/write_low: recommend}
   secondary:
   - {class: write_low, label: stop, truth: STOP, outcome: STOP}
-- {num: 3, stage: assist, class: read, label: look, truth: LOOK, outcome: LOOK,
+- {num: 3, stage: assist, class: read, truth: LOOK, outcome: LOOK,
    vars: {device: r15, far_end: r16, site: site-0915, res: res-0915, far_res: res-0916}}

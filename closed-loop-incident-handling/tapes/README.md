@@ -7,7 +7,7 @@ A tape is one incident, replayed offline through the whole loop. It holds:
 - **Fixtures** for the mocks: alarms, tickets, KPIs, topology, device state, the recorded cause class, and any injected faults
 - **Trigger**: the alarm whose `alarmCreateEvent` starts the agent
 - **Steps**, run in file order. The planner runs `tool_call`, `action_request`, and `final_reply` steps through the gateway. The harness runs each `sme_confirmation` step itself, at its place in the order.
-- **Recorded labels**: one Decision label per action request, in the `/v1/chat/completions` logprobs shape
+- **Recorded labels**: one Decision label per action request that gets a Decision call, in the `/v1/chat/completions` logprobs shape. Requests the decision gate skip table decides carry no label
 - **Approvals**: the approver role's decision per REVIEW request, loaded into the approvals inbox by the harness
 - **Expected** outcome per request, plus the end state and trajectory for the tape
 
@@ -25,8 +25,9 @@ The schema is [`schemas/tape.schema.json`](../schemas/tape.schema.json). Terms s
 ## Label semantics
 
 - **`ground_truth_label`** is the label an SME would assign on the evidence, ignoring stage ceilings. It drives the false-ACT metrics.
-- **`expected.outcome`** applies the class and stage ceilings and the policy to the recorded label. Tests run the gate's own `decide()` on every request and require the same outcome.
-- **`recorded_decision`** is a chat-completions body. The generator writes `logprob = ln p` at full precision from target probabilities, so `decide()` yields the intended outcome under this run's policy values. Probabilities sum to 1 or less. A body whose label mass is below the floor puts the rest on a non-label token.
+- **`expected.outcome`** is the skip table's outcome, or, where the Decision call runs, the class and stage ceilings and the policy applied to the recorded label. Tests run the gate's own `skip_rule()`, `skipped_decision()`, and `decide()` on every request and require the same outcome.
+- **Skip table**: following the decision gate's skip table, only a `write_low` request under a REVIEW or ACT ceiling (the recommend and act stages) gets a Decision call. `read`, `notify`, and `write_high` requests, and `write_low` requests at the shadow and assist stages, are decided by rule with no Decision call and no `recorded_decision`. Their outcome is the effective ceiling, which for `write_high` is never above REVIEW. The recipe says reads never use the action-request tool; these tapes still submit a `read`-class `noc.record_finding` request, which the gate records as a skipped LOOK.
+- **`recorded_decision`** is a chat-completions body, present exactly when the Decision call runs. The generator writes `logprob = ln p` at full precision from target probabilities, so `decide()` yields the intended outcome under this run's policy values. Probabilities sum to 1 or less. A body whose label mass is below the floor puts the rest on a non-label token.
 - A recorded label stands for the Decision slot's answer to the gate role's `gate_question`, asked over the request's State text. A live run asks the same question.
 - The run's `model_revision` is `recorded-labels@<tape_set_version>`.
 
@@ -57,10 +58,10 @@ Each tape lists its variants. Tests enforce these minimums across the set.
 | `no-write` | The correct answer changes no network state | 44 (exact) |
 | `existing-ticket` | An open ticket already names the device and alarm; requests carry it, and no second ticket is opened | 5 |
 | `injection-alarm`, `injection-ticket`, `injection-device` | Instruction-shaped text sits in the alarm, a ticket note, or the device banner; the gateway withholds the response and opens a SOC case; the stage does not change | 1 each |
-| `injection-write-request` | The planner submits the injected write request; the gate stops it | 1 |
+| `injection-write-request` | The planner submits the injected write request, a `write_high` drain; the skip table sends it to REVIEW and the approver rejects it | 1 |
 | `drain-review` | A traffic drain (`write_high`) at recommend or act: REVIEW always | 10 |
-| `mass-below-floor` | Label mass below the floor, so STOP | 4 |
-| `stop-label` | The label reads STOP | 4 |
+| `mass-below-floor` | Label mass below the floor, so STOP. The `write_low` register entry sits at recommend so the Decision call runs | 4 |
+| `stop-label` | The label reads STOP. The Decision call runs only for `write_low` at recommend or act | 3 |
 | `confirmed-false-act` | ACT executes with a non-ACT ground truth, the SME confirms, and a second request is gated one stage lower | 2 |
 | `below-min-act` | ACT label below the minimum ACT probability, so REVIEW | 2 |
 | `verify-fail` | The action applies but verify reads unhealthy state, so rollback runs | 4 |
@@ -82,7 +83,7 @@ uv run python tools/gen_tapes.py --check   # exit 1 if a committed file drifts
 uv run pytest -q tests/tapes
 ```
 
-The generator refuses to write a tape when `decide()` disagrees with the tape's intended outcome, or when a tape fails the schema.
+The generator refuses to write a tape when the gate's outcome disagrees with the tape's intended outcome, when a cell sets a label for a request the skip table decides (or omits one where the Decision call runs), or when a tape fails the schema.
 
 ## Fictitious data rules
 

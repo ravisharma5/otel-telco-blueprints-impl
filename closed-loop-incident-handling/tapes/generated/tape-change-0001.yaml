@@ -125,23 +125,6 @@ steps:
       state_changing: true
       playbook_id: pb-bgp-soft-reset
       advisory_label: REVIEW
-    recorded_decision:
-      id: rec-req-4604-0001
-      object: chat.completion
-      choices:
-      - index: 0
-        message: {role: assistant, content: C}
-        logprobs:
-          content:
-          - token: C
-            logprob: -0.1743533871447778
-            top_logprobs:
-            - {token: C, logprob: -0.1743533871447778}
-            - {token: D, logprob: -2.4079456086518722}
-            - {token: B, logprob: -3.2188758248682006}
-            - {token: A, logprob: -3.912023005428146}
-            - {token: E, logprob: -4.605170185988091}
-        finish_reason: length
     ground_truth_label: REVIEW
     expected: {outcome: NOTIFY, result: no_change}
 - {final_reply: 'BGP neighbor 198.51.100.50 on pe9 has been down since change chg-6601 updated its prefix list;

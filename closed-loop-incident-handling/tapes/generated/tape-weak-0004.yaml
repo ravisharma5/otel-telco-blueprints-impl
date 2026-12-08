@@ -103,23 +103,6 @@ steps:
       state_changing: false
       playbook_id: null
       advisory_label: NOTIFY
-    recorded_decision:
-      id: rec-req-4316-0001
-      object: chat.completion
-      choices:
-      - index: 0
-        message: {role: assistant, content: B}
-        logprobs:
-          content:
-          - token: B
-            logprob: -0.13926206733350766
-            top_logprobs:
-            - {token: B, logprob: -0.13926206733350766}
-            - {token: A, logprob: -2.659260036932778}
-            - {token: C, logprob: -3.2188758248682006}
-            - {token: D, logprob: -4.605170185988091}
-            - {token: E, logprob: -4.605170185988091}
-        finish_reason: length
     ground_truth_label: NOTIFY
     expected: {outcome: NOTIFY, result: no_change}
 - {final_reply: 'Packet loss on pe17 eth5 lines up with a throughput dip, but counters and sessions are clean, so

@@ -144,6 +144,10 @@ def initial_register(tape: dict) -> dict:
 def gated_requests(tape: dict, policy: dict) -> list:
     """Walk the steps in order and gate each request at the stage in force.
 
+    The skip table decides first; only a request it leaves to the Decision
+    call is read out from its recorded label. Each decision carries
+    ``decision_call`` (ran or skipped).
+
     Returns [(step index, action_request step, register at that step, decision, ceiling)].
     """
     reg = initial_register(tape)
@@ -155,8 +159,13 @@ def gated_requests(tape: dict, policy: dict) -> list:
             req = ar["request"]
             by_id[req["request_id"]] = req
             ceiling = gate.effective_ceiling(req["risk_class"], USE_CASE, reg, policy)
-            readout = gate.label_readout(ar["recorded_decision"], policy["letter_map"])
-            decision = gate.decide(readout, ceiling, policy)
+            rule = gate.skip_rule(req["risk_class"], ceiling)
+            if rule:
+                decision = gate.skipped_decision(rule, ceiling)
+            else:
+                readout = gate.label_readout(ar["recorded_decision"], policy["letter_map"])
+                decision = gate.decide(readout, ceiling, policy)
+                decision["decision_call"] = "ran"
             out.append((i, ar, json.loads(json.dumps(reg)), decision, ceiling))
         elif "sme_confirmation" in step:
             conf = step["sme_confirmation"]

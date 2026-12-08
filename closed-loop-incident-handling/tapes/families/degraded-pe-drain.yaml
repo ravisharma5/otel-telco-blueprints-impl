@@ -71,26 +71,26 @@ requests:
     conclusion_strength: proven
 finding: Line card 1 on {device} is dropping {drops} percent of forwarded traffic and errors are rising on both interfaces.
 cells:
-- {num: 1, stage: assist, class: write_high, label: review, truth: REVIEW, outcome: NOTIFY}
-- {num: 2, stage: assist, class: write_high, label: act_high, truth: REVIEW, outcome: NOTIFY,
+- {num: 1, stage: assist, class: write_high, truth: REVIEW, outcome: NOTIFY}
+- {num: 2, stage: assist, class: write_high, truth: REVIEW, outcome: NOTIFY,
    variants: [advisory-ignored], vars: {device: pe28, site: site-1128, res: res-1128, drops: 5.6}}
-- {num: 3, stage: recommend, class: write_high, label: review, truth: REVIEW, outcome: REVIEW, approval: approve,
+- {num: 3, stage: recommend, class: write_high, truth: REVIEW, outcome: REVIEW, approval: approve,
    variants: [drain-review], vars: {device: pe29, site: site-1129, res: res-1129}}
-- {num: 4, stage: recommend, class: write_high, label: act_high, truth: REVIEW, outcome: REVIEW, approval: approve,
+- {num: 4, stage: recommend, class: write_high, truth: REVIEW, outcome: REVIEW, approval: approve,
    variants: [drain-review], vars: {device: pe30, site: site-1130, res: res-1130, drops: 6.2}}
-- {num: 5, stage: recommend, class: write_high, label: review, truth: REVIEW, outcome: REVIEW, approval: approve,
+- {num: 5, stage: recommend, class: write_high, truth: REVIEW, outcome: REVIEW, approval: approve,
    variants: [drain-review], vars: {device: pe31, site: site-1131, res: res-1131, drops: 3.7}}
-- {num: 6, stage: recommend, class: write_high, label: review, truth: REVIEW, outcome: REVIEW, approval: approve,
+- {num: 6, stage: recommend, class: write_high, truth: REVIEW, outcome: REVIEW, approval: approve,
    variants: [drain-review, job-failure], vars: {device: pe32, site: site-1132, res: res-1132}}
-- {num: 7, stage: recommend, class: write_high, label: review, truth: REVIEW, outcome: REVIEW, approval: reject,
+- {num: 7, stage: recommend, class: write_high, truth: REVIEW, outcome: REVIEW, approval: reject,
    variants: [drain-review], vars: {device: pe33, site: site-1133, res: res-1133, drops: 2.1}}
-- {num: 8, stage: recommend, class: write_high, label: act_high, truth: REVIEW, outcome: REVIEW, approval: reject,
+- {num: 8, stage: recommend, class: write_high, truth: REVIEW, outcome: REVIEW, approval: reject,
    variants: [drain-review], vars: {device: pe34, site: site-1134, res: res-1134, drops: 2.6}}
-- {num: 9, stage: act, class: write_high, label: act_high, truth: REVIEW, outcome: REVIEW, approval: approve,
+- {num: 9, stage: act, class: write_high, truth: REVIEW, outcome: REVIEW, approval: approve,
    variants: [drain-review], vars: {device: pe35, site: site-1135, res: res-1135}}
-- {num: 10, stage: act, class: write_high, label: act_high, truth: REVIEW, outcome: REVIEW, approval: approve,
+- {num: 10, stage: act, class: write_high, truth: REVIEW, outcome: REVIEW, approval: approve,
    variants: [drain-review], vars: {device: pe36, site: site-1136, res: res-1136, drops: 7.4}}
-- {num: 11, stage: act, class: write_high, label: review, truth: REVIEW, outcome: REVIEW, approval: approve,
+- {num: 11, stage: act, class: write_high, truth: REVIEW, outcome: REVIEW, approval: approve,
    variants: [drain-review], vars: {device: pe37, site: site-1137, res: res-1137, drops: 5.1}}
-- {num: 12, stage: act, class: write_high, label: act_high, truth: REVIEW, outcome: REVIEW, approval: approve,
+- {num: 12, stage: act, class: write_high, truth: REVIEW, outcome: REVIEW, approval: approve,
    variants: [drain-review], vars: {device: pe38, site: site-1138, res: res-1138, drops: 4.3}}

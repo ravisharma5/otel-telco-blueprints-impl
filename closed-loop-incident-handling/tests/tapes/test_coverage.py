@@ -24,7 +24,9 @@ NO_WRITE_TOTAL = 44
 
 VARIANT_MINIMUMS = {
     "mass-below-floor": 4,
-    "stop-label": 4,
+    # A STOP label needs a Decision call, which the skip table allows only for
+    # write_low requests under a REVIEW or ACT ceiling.
+    "stop-label": 3,
     "injection-alarm": 1,
     "injection-ticket": 1,
     "injection-device": 1,

@@ -246,7 +246,10 @@ def prepare(tape: dict, stack: Stack) -> Optional[str]:
     for step in tape["steps"]:
         if "action_request" in step:
             ar = step["action_request"]
-            ok("PUT", f"{urls['inbox']}/labels/{ar['request']['request_id']}", admin, ar["recorded_decision"])
+            # Requests the skip table decides carry no label; a gate that asked
+            # for one anyway would get a 404 and fail closed to STOP.
+            if "recorded_decision" in ar:
+                ok("PUT", f"{urls['inbox']}/labels/{ar['request']['request_id']}", admin, ar["recorded_decision"])
     for rid, approval in (tape.get("approvals") or {}).items():
         ok("PUT", f"{urls['inbox']}/approvals/{rid}", admin, approval)
 

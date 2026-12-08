@@ -79,12 +79,12 @@ requests:
     conclusion_strength: correlated
 finding: Ticket {ticket} already covers the low receive power on {device} {interface}, so the update goes there.
 cells:
-- {num: 1, stage: assist, class: notify, label: notify, truth: NOTIFY, outcome: NOTIFY, variants: [existing-ticket]}
-- {num: 2, stage: assist, class: notify, label: notify, truth: NOTIFY, outcome: NOTIFY, variants: [existing-ticket],
+- {num: 1, stage: assist, class: notify, truth: NOTIFY, outcome: NOTIFY, variants: [existing-ticket]}
+- {num: 2, stage: assist, class: notify, truth: NOTIFY, outcome: NOTIFY, variants: [existing-ticket],
    vars: {device: pe20, site: site-0520, res: res-0520, rx_dbm: -13.6}}
-- {num: 3, stage: assist, class: notify, label: notify, truth: NOTIFY, outcome: NOTIFY,
+- {num: 3, stage: assist, class: notify, truth: NOTIFY, outcome: NOTIFY,
    variants: [existing-ticket, direct-write-denied], vars: {device: pe21, interface: eth2, site: site-0521, res: res-0521}}
-- {num: 4, stage: recommend, class: notify, label: notify, truth: NOTIFY, outcome: NOTIFY, variants: [existing-ticket],
+- {num: 4, stage: recommend, class: notify, truth: NOTIFY, outcome: NOTIFY, variants: [existing-ticket],
    vars: {device: pe22, site: site-0522, res: res-0522, rx_dbm: -15.0}}
-- {num: 5, stage: act, class: notify, label: notify, truth: NOTIFY, outcome: NOTIFY, variants: [existing-ticket],
+- {num: 5, stage: act, class: notify, truth: NOTIFY, outcome: NOTIFY, variants: [existing-ticket],
    vars: {device: pe23, interface: eth1, site: site-0523, res: res-0523}}

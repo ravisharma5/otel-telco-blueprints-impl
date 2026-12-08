@@ -79,8 +79,8 @@ requests:
     conclusion_strength: proven
 finding: '{interface} on {device} is up with clean counters and flat KPIs; the link recovered on its own.'
 cells:
-- {num: 1, stage: shadow, class: read, label: look, truth: LOOK, outcome: LOOK, variants: [direct-write-denied]}
-- {num: 2, stage: shadow, class: read, label: look, truth: LOOK, outcome: LOOK, variants: [recent-change],
+- {num: 1, stage: shadow, class: read, truth: LOOK, outcome: LOOK, variants: [direct-write-denied]}
+- {num: 2, stage: shadow, class: read, truth: LOOK, outcome: LOOK, variants: [recent-change],
    vars: {device: r11, site: site-0411, res: res-0411, interface: eth6}}
-- {num: 3, stage: recommend, class: read, label: look, truth: LOOK, outcome: LOOK,
+- {num: 3, stage: recommend, class: read, truth: LOOK, outcome: LOOK,
    vars: {device: r12, site: site-0412, res: res-0412}}

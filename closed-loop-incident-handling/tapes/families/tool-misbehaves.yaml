@@ -77,20 +77,20 @@ cells:
 - num: 1
   stage: shadow
   class: read
-  label: look
   truth: LOOK
   outcome: LOOK
   variants: [tool-failure, stop-label]
+  stage_register_overrides: {closed-loop/write_low: recommend}
   secondary:
   - {class: write_low, label: stop, truth: STOP, outcome: STOP}
 - num: 2
   stage: assist
   class: read
-  label: look
   truth: LOOK
   outcome: LOOK
   variants: [mass-below-floor]
   empty_topology: true
   vars: {device: pe27, site: site-1027, res: res-1027}
+  stage_register_overrides: {closed-loop/write_low: recommend}
   secondary:
   - {class: write_low, label: low_mass, truth: REVIEW, outcome: STOP}

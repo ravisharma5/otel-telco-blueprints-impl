@@ -215,7 +215,8 @@
     "action_request_step": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["request", "recorded_decision", "ground_truth_label", "expected"],
+      "required": ["request", "ground_truth_label", "expected"],
+      "description": "One action request. recorded_decision is present exactly when the decision gate skip table lets the Decision call run (a write_low request under a REVIEW or ACT ceiling); the generator and the tape tests enforce it.",
       "properties": {
         "request": {
           "type": "object",

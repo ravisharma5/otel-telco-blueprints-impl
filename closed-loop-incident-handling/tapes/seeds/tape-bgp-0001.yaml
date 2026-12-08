@@ -1,5 +1,6 @@
 # Hand-written seed: the recipe's worked example. A BGP session from PE router
-# pe7 flaps after a CPU spike. The agent opens a ticket (NOTIFY), then proposes
+# pe7 flaps after a CPU spike. The agent opens a ticket (NOTIFY, decided by the
+# skip table with no Decision call, so no recorded label), then proposes
 # a BGP soft reset. The write_low class sits at the recommend stage, so the
 # gate records REVIEW although the label reads ACT; the approver role signs
 # off, the playbook runs, verify reads the session state, and the alarm clears.
@@ -155,30 +156,6 @@ steps:
       state_changing: false
       playbook_id: null
       advisory_label: NOTIFY
-    recorded_decision:
-      id: rec-req-3107-0001
-      object: chat.completion
-      choices:
-      - index: 0
-        message:
-          role: assistant
-          content: B
-        logprobs:
-          content:
-          - token: B
-            logprob: -0.13926206733350766
-            top_logprobs:
-            - token: B
-              logprob: -0.13926206733350766
-            - token: A
-              logprob: -2.659260036932778
-            - token: C
-              logprob: -3.2188758248682006
-            - token: D
-              logprob: -4.605170185988091
-            - token: E
-              logprob: -4.605170185988091
-        finish_reason: length
     ground_truth_label: NOTIFY
     expected:
       outcome: NOTIFY

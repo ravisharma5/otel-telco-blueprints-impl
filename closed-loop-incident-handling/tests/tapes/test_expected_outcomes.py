@@ -1,8 +1,9 @@
 """Expected outcomes agree with the gate filter, request by request.
 
 For each action request, at the stage in force at that step (after any
-earlier sme_confirmation demotion): decide(label_readout(recorded_decision),
-effective_ceiling(...), policy) must equal the tape's expected outcome.
+earlier sme_confirmation demotion): the skip table's outcome, or
+decide(label_readout(recorded_decision), effective_ceiling(...), policy) where
+the Decision call runs, must equal the tape's expected outcome.
 """
 
 from __future__ import annotations
@@ -39,10 +40,28 @@ def test_expected_outcome_matches_decide(path, policy):
 
 
 @pytest.mark.parametrize("path", tape_params())
+def test_recorded_label_only_where_the_decision_call_runs(path, policy):
+    tape = load_tape(path)
+    for _, ar, _, decision, _ in gated_requests(tape, policy):
+        rid = ar["request"]["request_id"]
+        assert ("recorded_decision" in ar) == (decision["decision_call"] == "ran"), rid
+
+
+@pytest.mark.parametrize("path", tape_params())
+def test_skipped_requests_never_act(path, policy):
+    tape = load_tape(path)
+    for _, ar, _, decision, _ in gated_requests(tape, policy):
+        if decision["decision_call"] == "skipped":
+            assert decision["outcome"] != "ACT", ar["request"]["request_id"]
+
+
+@pytest.mark.parametrize("path", tape_params())
 def test_recorded_labels_are_well_formed(path, policy):
     tape = load_tape(path)
     tol = policy["parameters"]["probability_sum_tolerance"]["value"]
     for _, ar in requests(tape):
+        if "recorded_decision" not in ar:
+            continue
         r = readout(ar, policy)
         # Raw mass above 1 + tolerance is an invalid readout (STOP); no tape relies on it.
         assert r["mass"] <= 1 + tol, ar["request"]["request_id"]
@@ -107,7 +126,7 @@ def test_label_variants_hold(path, policy):
     v = set(tape["variants"])
     floor = policy["parameters"]["label_mass_floor"]["value"]
     min_act = policy["parameters"]["min_act_probability"]["value"]
-    gated = gated_requests(tape, policy)
+    gated = [g for g in gated_requests(tape, policy) if g[3]["decision_call"] == "ran"]
 
     low_mass = [ar for _, ar, _, d, _ in gated if d["mass"] < floor]
     assert bool(low_mass) == ("mass-below-floor" in v)

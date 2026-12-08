@@ -92,7 +92,6 @@ cells:
 - num: 1
   stage: recommend
   class: read
-  label: look
   truth: LOOK
   outcome: LOOK
   variants: [bad-change-request, stop-label]

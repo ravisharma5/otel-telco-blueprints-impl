@@ -85,9 +85,9 @@ requests:
     conclusion_strength: proven
 finding: CRC errors on {device} {interface} have risen since {raised_clock} and BFD is flapping.
 cells:
-- {num: 2, stage: shadow, class: write_low, label: review, truth: REVIEW, outcome: LOOK,
+- {num: 2, stage: shadow, class: write_low, truth: REVIEW, outcome: LOOK,
    vars: {device: r3, site: site-0203, res: res-0203, peer: 198.51.100.5}}
-- {num: 3, stage: assist, class: write_low, label: act_high, truth: REVIEW, outcome: NOTIFY,
+- {num: 3, stage: assist, class: write_low, truth: REVIEW, outcome: NOTIFY,
    vars: {device: r5, site: site-0205, res: res-0205, peer: 198.51.100.9, crc_now: 1420}}
 - {num: 4, stage: recommend, class: write_low, label: review, truth: REVIEW, outcome: REVIEW, approval: approve,
    vars: {device: r4, site: site-0204, res: res-0204, peer: 198.51.100.13}}
